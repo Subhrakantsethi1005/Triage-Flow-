@@ -104,6 +104,33 @@ Tap zones: `KIOSK`, `TRIAGE`, `WAITING`, `DOCTOR`, `PHARMACY`, `LAB`, `EXIT`.
 
 ---
 
+## The card carries the patient through the whole hospital
+
+The strongest reason the card exists. Today one OPD visit is not one queue, it is four
+or five: registration, doctor, lab, back to the doctor, pharmacy. Every station
+re-collects the same details on paper because none of them share a record. That is why
+a two-hour visit takes six.
+
+| | Today | With the card |
+|---|---|---|
+| Doctor orders a test | Writes on a paper chit | Ticks a box, order is raised digitally |
+| Patient reaches the lab | Re-registers from scratch, new token, new queue | Taps the card, already registered |
+| Station sees | A handwritten chit | Patient details, the order, and the note the doctor left |
+| Priority at the station | First come first served | Inherits the triage urgency from the front door |
+| Result goes back | Patient carries paper back | Appears on the doctor screen |
+
+ is the consultation screen: the patient record is already filled in from
+the card, the doctor adds a diagnosis, ticks investigations, and builds a prescription
+by clicking rather than writing.
+
+ is the screen at the X-ray desk, the lab counter and the pharmacy. Tap a
+card and the order appears. Nothing is typed.
+
+**A critical patient does not queue normally for an X-ray either** - station queues are
+sorted by the same triage priority computed at the front door.
+
+---
+
 ## Demo script (90 seconds)
 
 1. **Dashboard** — eight patients already waiting, sorted by priority, not arrival.

@@ -46,7 +46,9 @@ function setDot(live) {
 const NAV = [
   ['index.html', 'Home'],
   ['kiosk.html', 'Kiosk'],
-  ['dashboard.html', 'Staff Dashboard'],
+  ['doctor.html', 'Doctor'],
+  ['station.html', 'Stations'],
+  ['dashboard.html', 'Staff'],
   ['nfc.html', 'NFC / RFID'],
   ['resilience.html', 'Silicon Budget'],
   ['compare.html', 'Before / After'],

@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .engine.predict import model_status
+from .engine import catalogue
 from .engine import silicon
 from .engine.taxonomy import BY_CODE, COMPLAINTS, DEPARTMENTS
 from .seed import seed_cards, seed_queue
@@ -268,6 +269,122 @@ async def toggle_nfc(data: dict = Body(...)) -> dict:
 @app.get("/api/nfc/stale")
 def stale() -> dict:
     return {"stale": [v.payload() for v in store.stale_patients()]}
+
+
+# --------------------------------------------------------------------------
+# Clinical workflow: the doctor orders, the order travels with the patient
+# --------------------------------------------------------------------------
+@app.get("/api/catalogue")
+def get_catalogue() -> dict:
+    from dataclasses import asdict as _asdict
+    return {
+        "stations": catalogue.STATIONS,
+        "tests": [_asdict(t) for t in catalogue.TESTS],
+        "formulary": catalogue.FORMULARY,
+        "doses": catalogue.DOSES,
+        "durations": catalogue.DURATIONS,
+    }
+
+
+@app.get("/api/patient/{visit_id}")
+def patient_record(visit_id: int) -> dict:
+    """Everything the doctor needs on one screen, before the patient sits down."""
+    visit = store.visits.get(visit_id)
+    if not visit:
+        raise HTTPException(404, "visit not found")
+    card = store.get_card(visit.card_uid) if visit.card_uid else None
+    from dataclasses import asdict as _asdict
+    return {
+        "visit": visit.payload(),
+        "card": _asdict(card) if card else None,
+        "orders": store.orders_for_visit(visit_id),
+    }
+
+
+@app.post("/api/orders")
+async def create_order(data: dict = Body(...)) -> dict:
+    """Doctor raises a test. No paper chit, no re-registration downstream."""
+    visit_id = int(data.get("visit_id", 0))
+    codes = data.get("test_codes") or ([data["test_code"]] if data.get("test_code") else [])
+    made = []
+    for code in codes:
+        order = store.add_order(visit_id, code, data.get("note", ""),
+                                data.get("ordered_by", "Dr. On Duty"))
+        if order:
+            from dataclasses import asdict as _asdict
+            made.append(_asdict(order))
+    if not made:
+        raise HTTPException(400, "no valid tests ordered")
+    await hub.broadcast()
+    return {"orders": made}
+
+
+@app.get("/api/station/{station}")
+def station_queue(station: str) -> dict:
+    station = station.upper()
+    if station not in catalogue.STATIONS:
+        raise HTTPException(404, "unknown station")
+    return {
+        "station": station,
+        "label": catalogue.STATIONS[station],
+        "queue": store.station_queue(station),
+    }
+
+
+@app.post("/api/station/{station}/tap")
+async def station_tap(station: str, data: dict = Body(...)) -> dict:
+    """Patient taps their card at the X-ray desk.
+
+    This is the whole point of the card: the technician sees the order and the
+    patient details instantly. Nothing is typed, no queue is rejoined.
+    """
+    station = station.upper()
+    uid = (data.get("uid") or "").strip().upper()
+    card = store.get_card(uid)
+    if not card:
+        raise HTTPException(404, f"unknown card {uid}")
+
+    visit = store.active_visit_for_card(uid)
+    store.record_tap(uid, station if station in ("LAB", "PHARMACY") else "WAITING",
+                     note=f"Arrived at {catalogue.STATIONS.get(station, station)}")
+    orders = store.order_by_card(uid, station)
+    await hub.broadcast()
+    return {
+        "card_name": card.name,
+        "visit": visit.payload() if visit else None,
+        "orders": orders,
+        "has_order": bool(orders),
+    }
+
+
+@app.post("/api/orders/{order_id}/start")
+async def start_order(order_id: int) -> dict:
+    order = store.start_order(order_id)
+    await hub.broadcast()
+    return {"ok": bool(order)}
+
+
+@app.post("/api/orders/{order_id}/complete")
+async def finish_order(order_id: int, data: dict = Body(default={})) -> dict:
+    order = store.complete_order(order_id, data.get("result", ""))
+    await hub.broadcast()
+    return {"ok": bool(order)}
+
+
+@app.post("/api/prescription/{visit_id}")
+async def prescribe(visit_id: int, data: dict = Body(...)) -> dict:
+    """The prescription the doctor would have written on paper."""
+    visit = store.set_prescription(
+        visit_id,
+        data.get("meds", []),
+        data.get("advice", ""),
+        data.get("diagnosis", ""),
+        data.get("seen_by", "Dr. On Duty"),
+    )
+    if not visit:
+        raise HTTPException(404, "visit not found")
+    await hub.broadcast()
+    return {"visit": visit.payload()}
 
 
 # --------------------------------------------------------------------------

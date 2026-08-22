@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workstation - AarogyaQ</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div id="nav"></div>
+  <div class="wrap">
+
+    <div class="banner info">
+      <span style="font-size:20px">&#129513;</span>
+      <div><b>This is the screen at the X-ray desk, the lab counter, the pharmacy.</b>
+        Today the patient arrives holding a paper chit and re-registers from scratch - a second
+        queue, the same details written again. Here they tap their card and they are already
+        registered, already in order, with the doctor's request on screen.</div>
+    </div>
+
+    <div class="card" style="margin-bottom:18px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap" id="stationpick"></div>
+    </div>
+
+    <div class="grid side">
+      <div>
+        <div class="card" style="margin-bottom:18px">
+          <h2>Tap patient card</h2>
+          <p class="sub">Card, wristband, printed QR or typed ID - all identical to this screen.</p>
+          <input id="uid" class="mono" placeholder="OPD-1001" autocomplete="off" autofocus
+                 onkeydown="if(event.key==='Enter')tap()">
+          <div class="btnrow">
+            <button class="nfc" onclick="tap()">&#128225; Read card</button>
+          </div>
+          <div id="result" style="margin-top:16px"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 id="qtitle">Queue</h2>
+        <p class="sub">Ordered by the patient's triage priority, not arrival - a critical patient
+          does not queue normally for an X-ray either.</p>
+        <div id="queue"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script>
+    document.getElementById('nav').innerHTML = topbar('station.html');
+    let cat = null, station = 'XRAY';
+
+    async function boot() {
+      cat = await API.get('/api/catalogue');
+      document.getElementById('stationpick').innerHTML = Object.entries(cat.stations)
+        .map(([code, label]) => `<button id="s-${code}" onclick="pick('${code}')">${esc(label)}</button>`).join('');
+      pick('XRAY');
+      liveQueue(() => loadQueue());
+    }
+
+    function pick(code) {
+      station = code;
+      Object.keys(cat.stations).forEach(c => {
+        const b = document.getElementById('s-' + c);
+        b.className = c === code ? 'primary' : '';
+      });
+      document.getElementById('qtitle').textContent = cat.stations[code] + ' queue';
+      document.getElementById('result').innerHTML = '';
+      loadQueue();
+    }
+
+    async function loadQueue() {
+      const res = await API.get('/api/station/' + station);
+      document.getElementById('queue').innerHTML = res.queue.length ? res.queue.map(o => `
+        <div class="qrow u${o.patient.urgency}" style="grid-template-columns:36px 1fr 110px 90px">
+          <div class="pos">${o.position}</div>
+          <div>
+            <div class="qname">${esc(o.patient.name)} <span class="tag">${esc(o.patient.token)}</span></div>
+            <div class="qmeta">${esc(o.test_label)} &middot; ordered by ${esc(o.ordered_by)}
+              ${o.note ? '&middot; ' + esc(o.note) : ''}</div>
+            ${o.fasting ? '<div class="qmeta" style="color:var(--warn)">Fasting sample</div>' : ''}
+          </div>
+          <div><span class="pill u${o.patient.urgency}">${o.patient.urgency_label}</span></div>
+          <div class="qmeta" style="text-align:right">${esc(o.status)}<br>${o.minutes} min</div>
+        </div>`).join('') : '<div class="empty">No pending orders at this station.</div>';
+    }
+
+    async function tap() {
+      const uid = document.getElementById('uid').value.trim().toUpperCase();
+      if (!uid) return;
+      try {
+        const res = await API.post('/api/station/' + station + '/tap', { uid });
+        show(res);
+      } catch (e) { toast('Unknown card', 'err'); }
+      loadQueue();
+    }
+
+    function show(res) {
+      const box = document.getElementById('result');
+      if (!res.visit) {
+        box.innerHTML = `<div class="banner info">${esc(res.card_name)} has no active visit today.</div>`;
+        return;
+      }
+      const v = res.visit;
+      if (!res.has_order) {
+        box.innerHTML = `<div class="banner info">
+          <div><b>${esc(v.name)}</b> (${esc(v.token)}) has no order for ${esc(cat.stations[station])}.
+          <div class="qmeta">Nothing to do here - send them back to the doctor.</div></div></div>`;
+        return;
+      }
+      box.innerHTML = `
+        <div class="banner ${v.urgency >= 4 ? 'crit' : 'nfc'}">
+          <div><b style="font-size:15px">${esc(v.name)}</b>, ${v.age}y ${esc(v.sex)}
+            &middot; ${esc(v.token)} &middot; <span class="pill u${v.urgency}">${v.urgency_label}</span>
+            <div class="qmeta">${esc(v.complaint_label)}
+              ${(v.red_flags || []).length ? '&middot; ' + v.red_flags.map(esc).join(', ') : ''}</div>
+            <div class="qmeta" style="margin-top:4px">Zero details typed. Everything below came from the card.</div>
+          </div>
+        </div>
+        ${res.orders.map(o => `
+          <div class="card" style="background:var(--panel-2);margin-bottom:10px">
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+              <div>
+                <div style="font-weight:700">${esc(o.test_label)}</div>
+                <div class="qmeta">Ordered ${clock(o.ordered_at)} by ${esc(o.ordered_by)}
+                  &middot; Rs ${o.price_inr} &middot; ${o.minutes} min
+                  ${o.note ? '<br>Note: ' + esc(o.note) : ''}</div>
+              </div>
+              <div style="margin-left:auto;display:flex;gap:8px">
+                ${o.status === 'ordered'
+                  ? `<button class="sm primary" onclick="start(${o.id})">Start</button>`
+                  : `<span class="pill warn">in progress</span>`}
+                <button class="sm ok" onclick="done(${o.id})">Mark complete</button>
+              </div>
+            </div>
+          </div>`).join('')}`;
+    }
+
+    async function start(id) { await API.post(`/api/orders/${id}/start`); toast('Started', 'ok'); tap(); }
+    async function done(id) {
+      const result = prompt('Result / remark (optional)') || 'Completed';
+      await API.post(`/api/orders/${id}/complete`, { result });
+      toast('Sent back to the doctor', 'ok');
+      document.getElementById('result').innerHTML = '';
+      loadQueue();
+    }
+
+    // USB RFID readers type the UID and press Enter - same as at the kiosk.
+    let buf = '', last = 0;
+    document.addEventListener('keydown', (e) => {
+      if (document.activeElement === document.getElementById('uid')) return;
+      const now = Date.now();
+      if (now - last > 120) buf = '';
+      last = now;
+      if (e.key === 'Enter' && buf.length >= 4) {
+        document.getElementById('uid').value = buf; tap(); buf = '';
+      } else if (e.key.length === 1) buf += e.key;
+    });
+
+    boot();
+  </script>
+</body>
+</html>

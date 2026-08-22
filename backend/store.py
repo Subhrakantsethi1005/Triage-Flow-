@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .engine import eta as eta_engine
+from .engine import catalogue
 from .engine import silicon
 from .engine.scoring import explain, priority_score, triage
 from .engine.taxonomy import get as get_complaint
@@ -104,6 +105,13 @@ class Visit:
     last_seen_at: str | None = None
     taps: list[dict] = field(default_factory=list)
 
+    # --- clinical record (written by the doctor, travels with the patient) ---
+    prescription: list[dict] = field(default_factory=list)
+    advice: str = ""
+    diagnosis: str = ""
+    seen_by: str = ""
+    journey: list[dict] = field(default_factory=list)
+
     def payload(self) -> dict:
         return asdict(self)
 
@@ -125,11 +133,37 @@ class Card:
     abha_id: str | None = None
 
 
+@dataclass
+class Order:
+    """A test the doctor ordered.
+
+    It travels with the patient ID, so the station they walk to already has the
+    request and their details - no re-registration, no second queue.
+    """
+    id: int
+    visit_id: int
+    station: str
+    test_code: str
+    test_label: str
+    minutes: float
+    price_inr: int
+    fasting: bool = False
+    status: str = "ordered"        # ordered | in_progress | done
+    ordered_at: str = ""
+    started_at: str | None = None
+    completed_at: str | None = None
+    ordered_by: str = "Dr. On Duty"
+    note: str = ""
+    result: str = ""
+
+
 class Store:
     def __init__(self) -> None:
         self.visits: dict[int, Visit] = {}
         self.cards: dict[str, Card] = {}
         self.tap_log: list[dict] = []
+        self.orders: dict[int, Order] = {}
+        self._order_ids = itertools.count(1)
         self.doctors: int = 2
         self.nfc_enabled: bool = True
         self.tier: int = 2          # silicon budget tier (0 = zero new chips)
@@ -141,6 +175,8 @@ class Store:
     def reset(self) -> None:
         self.visits.clear()
         self.tap_log.clear()
+        self.orders.clear()
+        self._order_ids = itertools.count(1)
         self._ids = itertools.count(1)
         self._tokens = itertools.count(1)
 
@@ -328,11 +364,119 @@ class Store:
                     sum(v.checkin_seconds for v in self.visits.values()) / len(self.visits), 1
                 ) if self.visits else 0.0,
             },
+            "stations": self.station_summary(),
+            "orders_open": len([o for o in self.orders.values() if o.status != "done"]),
             "silicon": silicon.budget(self.tier),
             "active_zones": self.active_zones(),
             "sms_log": self.sms_log[:8],
             "server_time": now_utc().isoformat(),
         }
+
+    # -- clinical orders -----------------------------------------------
+    def add_order(self, visit_id: int, test_code: str, note: str = "",
+                  ordered_by: str = "Dr. On Duty") -> "Order | None":
+        visit = self.visits.get(visit_id)
+        test = catalogue.get(test_code)
+        if not visit or not test:
+            return None
+        oid = next(self._order_ids)
+        order = Order(
+            id=oid, visit_id=visit_id, station=test.station,
+            test_code=test.code, test_label=test.label,
+            minutes=test.minutes, price_inr=test.price_inr, fasting=test.fasting,
+            ordered_at=now_utc().isoformat(), ordered_by=ordered_by, note=note,
+        )
+        self.orders[oid] = order
+        visit.journey.append({"event": "ordered", "what": test.label,
+                              "station": test.station, "at": order.ordered_at})
+        return order
+
+    def orders_for_visit(self, visit_id: int) -> list[dict]:
+        return [asdict(o) for o in self.orders.values() if o.visit_id == visit_id]
+
+    def station_queue(self, station: str) -> list[dict]:
+        """Pending orders at one station, ordered by the PATIENT triage priority.
+
+        A critical patient does not queue normally for an X-ray either - the
+        urgency decided at the front door follows them through the building.
+        """
+        ts = now_utc()
+        rows = []
+        for order in self.orders.values():
+            if order.station != station or order.status == "done":
+                continue
+            visit = self.visits.get(order.visit_id)
+            if not visit:
+                continue
+            row = asdict(order)
+            row["patient"] = {
+                "name": visit.name, "token": visit.token, "age": visit.age,
+                "sex": visit.sex, "urgency": visit.urgency,
+                "urgency_label": visit.urgency_label, "card_uid": visit.card_uid,
+                "complaint_label": visit.complaint_label,
+                "red_flags": visit.red_flags, "present": visit.present,
+                "last_zone": visit.last_zone,
+            }
+            row["priority"] = self._score(visit, ts)
+            rows.append(row)
+        rows.sort(key=lambda r: (-r["priority"], r["ordered_at"]))
+        for i, row in enumerate(rows, start=1):
+            row["position"] = i
+        return rows
+
+    def order_by_card(self, uid: str, station: str) -> list[dict]:
+        """What a station sees the instant a card is tapped there."""
+        visit = self.active_visit_for_card(uid.strip().upper())
+        if not visit:
+            return []
+        return [asdict(o) for o in self.orders.values()
+                if o.visit_id == visit.id and o.station == station and o.status != "done"]
+
+    def start_order(self, order_id: int) -> "Order | None":
+        order = self.orders.get(order_id)
+        if not order:
+            return None
+        order.status = "in_progress"
+        order.started_at = now_utc().isoformat()
+        return order
+
+    def complete_order(self, order_id: int, result: str = "") -> "Order | None":
+        order = self.orders.get(order_id)
+        if not order:
+            return None
+        order.status = "done"
+        order.result = result
+        order.completed_at = now_utc().isoformat()
+        visit = self.visits.get(order.visit_id)
+        if visit:
+            visit.journey.append({"event": "completed", "what": order.test_label,
+                                  "station": order.station, "at": order.completed_at})
+        return order
+
+    def set_prescription(self, visit_id: int, meds: list[dict], advice: str = "",
+                         diagnosis: str = "", seen_by: str = "") -> "Visit | None":
+        visit = self.visits.get(visit_id)
+        if not visit:
+            return None
+        visit.prescription = meds
+        visit.advice = advice
+        visit.diagnosis = diagnosis or visit.diagnosis
+        visit.seen_by = seen_by or visit.seen_by
+        visit.journey.append({"event": "prescribed", "what": f"{len(meds)} medicine(s)",
+                              "station": "DOCTOR", "at": now_utc().isoformat()})
+        return visit
+
+    def station_summary(self) -> dict:
+        out = {}
+        for code in catalogue.STATIONS:
+            pending = [o for o in self.orders.values()
+                       if o.station == code and o.status != "done"]
+            out[code] = {
+                "label": catalogue.STATIONS[code],
+                "pending": len(pending),
+                "minutes": round(sum(o.minutes for o in pending), 1),
+            }
+        return out
 
     # -- staff actions -------------------------------------------------
     def call_next(self) -> Visit | None:

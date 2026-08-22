@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doctor Console - AarogyaQ</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div id="nav"></div>
+  <div class="wrap">
+    <div class="grid side">
+
+      <div class="card">
+        <h2>Consultation</h2>
+        <p class="sub" id="who">Select a patient from the queue on the right.</p>
+        <div id="record"><div class="empty">No patient open.</div></div>
+      </div>
+
+      <div>
+        <div class="card" style="margin-bottom:18px">
+          <h2>Queue</h2>
+          <p class="sub">Priority order. Click to open the record.</p>
+          <div id="queue"></div>
+        </div>
+        <div class="card">
+          <h2>Station load</h2>
+          <p class="sub">Where the orders you raise are going.</p>
+          <div id="stations"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script>
+    document.getElementById('nav').innerHTML = topbar('doctor.html');
+    let cat = null, openId = null, meds = [], snap = null;
+
+    async function boot() {
+      cat = await API.get('/api/catalogue');
+      liveQueue(render);
+    }
+
+    function render(s) {
+      snap = s;
+      const rows = s.queue.concat(s.in_consult.map(v => ({ ...v, position: '-', wait_minutes: 0 })));
+      document.getElementById('queue').innerHTML = rows.length ? rows.map(r => `
+        <div class="tapitem" style="cursor:pointer;border-left-color:${r.urgency >= 4 ? 'var(--critical)' : 'var(--accent)'}"
+             onclick="openPatient(${r.id})">
+          <div><b>${esc(r.name)}</b> <span class="tag">${esc(r.token)}</span>
+            <div class="qmeta">${esc(r.complaint_label)} &middot; ${r.age}y
+              &middot; <span class="pill u${r.urgency}">${r.urgency_label}</span></div></div>
+          <span class="t">${r.position === '-' ? 'in room' : '#' + r.position}</span>
+        </div>`).join('') : '<div class="empty">Queue empty.</div>';
+
+      document.getElementById('stations').innerHTML = Object.entries(s.stations || {})
+        .map(([code, st]) => `<div class="tapitem" style="border-left-color:${st.pending ? 'var(--warn)' : 'var(--line)'}">
+          <div><b>${esc(st.label)}</b><div class="qmeta">${st.minutes} min of work queued</div></div>
+          <span class="t">${st.pending}</span></div>`).join('');
+
+      if (openId) refreshOrders();
+    }
+
+    async function openPatient(id) {
+      openId = id;
+      meds = [];
+      const rec = await API.get('/api/patient/' + id);
+      const v = rec.visit, c = rec.card;
+
+      document.getElementById('who').innerHTML =
+        `<b style="color:var(--ink);font-size:15px">${esc(v.name)}</b>, ${v.age}y ${esc(v.sex)}
+         &middot; ${esc(v.token)} &middot; <span class="pill u${v.urgency}">${v.urgency_label}</span>
+         ${v.card_uid ? `<span class="pill nfc">${esc(v.card_uid)}</span>` : ''}`;
+
+      const flags = (v.red_flags || []).map(f =>
+        `<span class="tag" style="color:#fecaca">${esc(f)}</span>`).join(' ');
+      const vuln = (v.vulnerability_reasons || []).map(f => `<span class="tag">${esc(f)}</span>`).join(' ');
+
+      document.getElementById('record').innerHTML = `
+        ${v.red_flags && v.red_flags.length ? `<div class="banner crit">${flags}</div>` : ''}
+
+        <div class="grid two" style="gap:14px">
+          <div>
+            <h2 style="font-size:13px">Presenting complaint</h2>
+            <div class="qmeta" style="font-size:14px;color:var(--ink)">${esc(v.complaint_label)}
+              &middot; ${v.symptom_duration_days} day(s) &middot; pain ${v.pain_score}/10</div>
+            <div style="margin-top:8px">${vuln}</div>
+          </div>
+          <div>
+            <h2 style="font-size:13px">Known history ${c ? '' : '(no card - first visit)'}</h2>
+            <div class="qmeta" style="font-size:14px;color:var(--ink)">
+              ${c ? (c.chronic || []).join(', ') || 'No chronic conditions recorded' : 'Not available'}
+              ${c ? `<br>${c.visit_count} previous visits &middot; ABHA ${esc(c.abha_id || '-')}` : ''}</div>
+          </div>
+        </div>
+
+        <h2 style="font-size:13px;margin-top:18px">Vitals at triage</h2>
+        <div class="grid four" style="gap:8px">
+          ${vital('Temp', v.temperature_c + ' C', v.temperature_c >= 38)}
+          ${vital('SpO2', v.spo2 + '%', v.spo2 < 95)}
+          ${vital('Pulse', v.heart_rate, v.heart_rate > 100 || v.heart_rate < 55)}
+          ${vital('Systolic BP', v.systolic_bp, v.systolic_bp > 140 || v.systolic_bp < 90)}
+        </div>
+
+        <label for="dx">Diagnosis / clinical notes</label>
+        <textarea id="dx" rows="2" placeholder="Working diagnosis">${esc(v.diagnosis || '')}</textarea>
+
+        <h2 style="font-size:13px;margin-top:18px">Order investigations</h2>
+        <p class="sub">Tick and send. The order reaches the station before the patient does -
+          they tap their card there and are already registered.</p>
+        <div id="tests"></div>
+
+        <h2 style="font-size:13px;margin-top:18px">Prescription</h2>
+        <div id="rx"></div>
+        <div class="btnrow" style="margin-top:8px">
+          <button class="sm" onclick="addMed()">+ Add medicine</button>
+        </div>
+
+        <label for="advice">Advice</label>
+        <input id="advice" placeholder="e.g. Plenty of fluids, review in 5 days" value="${esc(v.advice || '')}">
+
+        <div class="btnrow">
+          <button class="primary" onclick="save()">Save prescription</button>
+          <button class="ok" onclick="sendOrders()">Send orders to stations</button>
+          <button onclick="API.post('/api/complete/' + openId).then(()=>toast('Consultation closed','ok'))">
+            Consultation done</button>
+        </div>
+
+        <h2 style="font-size:13px;margin-top:20px">Orders raised this visit</h2>
+        <div id="orders"></div>`;
+
+      renderTests();
+      renderMeds();
+      renderOrders(rec.orders);
+    }
+
+    function vital(label, value, warn) {
+      return `<div class="card stat" style="padding:10px;background:var(--panel-2)">
+        <div class="big" style="font-size:17px;color:${warn ? 'var(--warn)' : 'var(--ink)'}">${value}</div>
+        <div class="lbl">${label}</div></div>`;
+    }
+
+    function renderTests() {
+      const byStation = {};
+      cat.tests.forEach(t => (byStation[t.station] = byStation[t.station] || []).push(t));
+      document.getElementById('tests').innerHTML = Object.entries(byStation).map(([st, list]) => `
+        <div style="margin-bottom:10px">
+          <div class="qmeta" style="margin-bottom:5px"><b>${esc(cat.stations[st])}</b></div>
+          <div class="checks" style="margin-top:0">
+            ${list.map(t => `<label style="font-size:13px">
+              <input type="checkbox" class="tchk" value="${t.code}"> ${esc(t.label)}
+              <span class="tag">Rs ${t.price_inr}</span></label>`).join('')}
+          </div>
+        </div>`).join('');
+    }
+
+    function addMed() { meds.push({ drug: cat.formulary[0], dose: '1-0-1', duration: '5 days' }); renderMeds(); }
+    function delMed(i) { meds.splice(i, 1); renderMeds(); }
+
+    function renderMeds() {
+      document.getElementById('rx').innerHTML = meds.length ? meds.map((m, i) => `
+        <div class="row three" style="gap:8px;margin-bottom:8px;align-items:end">
+          <select onchange="meds[${i}].drug=this.value">
+            ${cat.formulary.map(d => `<option ${d === m.drug ? 'selected' : ''}>${esc(d)}</option>`).join('')}
+          </select>
+          <select onchange="meds[${i}].dose=this.value">
+            ${cat.doses.map(d => `<option ${d === m.dose ? 'selected' : ''}>${esc(d)}</option>`).join('')}
+          </select>
+          <div style="display:flex;gap:6px">
+            <select onchange="meds[${i}].duration=this.value">
+              ${cat.durations.map(d => `<option ${d === m.duration ? 'selected' : ''}>${esc(d)}</option>`).join('')}
+            </select>
+            <button class="sm danger" onclick="delMed(${i})">x</button>
+          </div>
+        </div>`).join('') : '<div class="qmeta">No medicines added.</div>';
+    }
+
+    function renderOrders(orders) {
+      const box = document.getElementById('orders');
+      if (!box) return;
+      box.innerHTML = orders && orders.length ? orders.map(o => `
+        <div class="tapitem" style="border-left-color:${o.status === 'done' ? 'var(--ok)' : 'var(--warn)'}">
+          <div><b>${esc(o.test_label)}</b>
+            <div class="qmeta">${esc(cat.stations[o.station])} &middot; Rs ${o.price_inr}
+              ${o.result ? '&middot; <b style="color:var(--ok)">' + esc(o.result) + '</b>' : ''}</div></div>
+          <span class="t">${esc(o.status)}</span></div>`).join('')
+        : '<div class="qmeta">None yet.</div>';
+    }
+
+    async function refreshOrders() {
+      if (!openId) return;
+      const rec = await API.get('/api/patient/' + openId);
+      renderOrders(rec.orders);
+    }
+
+    async function sendOrders() {
+      const codes = [...document.querySelectorAll('.tchk:checked')].map(c => c.value);
+      if (!codes.length) return toast('Tick at least one test', 'err');
+      await API.post('/api/orders', { visit_id: openId, test_codes: codes });
+      document.querySelectorAll('.tchk:checked').forEach(c => (c.checked = false));
+      toast(`${codes.length} order(s) sent. Patient just taps their card at the station.`, 'ok');
+      refreshOrders();
+    }
+
+    async function save() {
+      await API.post('/api/prescription/' + openId, {
+        meds,
+        advice: document.getElementById('advice').value,
+        diagnosis: document.getElementById('dx').value,
+        seen_by: 'Dr. On Duty',
+      });
+      toast('Prescription saved to the patient record', 'ok');
+    }
+
+    boot();
+  </script>
+</body>
+</html>
