@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+*.pyc
+data/snapshot.json
+data/server.log
+backend/models/*.joblib

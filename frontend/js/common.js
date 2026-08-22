@@ -1,0 +1,97 @@
+// Shared helpers: REST wrappers, the live queue socket, and the nav bar.
+
+const API = {
+  async get(path) {
+    const r = await fetch(path);
+    if (!r.ok) throw new Error((await r.text()) || r.statusText);
+    return r.json();
+  },
+  async post(path, body) {
+    const r = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {}),
+    });
+    if (!r.ok) throw new Error((await r.text()) || r.statusText);
+    return r.json();
+  },
+};
+
+// Single WebSocket, auto-reconnecting. Every screen renders from the same
+// snapshot, so the kiosk, the patient phone and the dashboard can never
+// disagree about the queue.
+function liveQueue(onSnapshot) {
+  let ws;
+  let retry = 800;
+
+  function open() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${location.host}/ws`);
+    ws.onopen = () => { retry = 800; setDot(true); };
+    ws.onmessage = (e) => onSnapshot(JSON.parse(e.data));
+    ws.onclose = () => { setDot(false); setTimeout(open, retry); retry = Math.min(retry * 1.6, 8000); };
+    ws.onerror = () => ws.close();
+  }
+  open();
+  return { close: () => ws && ws.close() };
+}
+
+function setDot(live) {
+  const el = document.getElementById('livedot');
+  if (!el) return;
+  el.textContent = live ? '● LIVE' : '● reconnecting';
+  el.style.color = live ? 'var(--ok)' : 'var(--warn)';
+}
+
+const NAV = [
+  ['index.html', 'Home'],
+  ['kiosk.html', 'Kiosk'],
+  ['dashboard.html', 'Staff Dashboard'],
+  ['nfc.html', 'NFC / RFID'],
+  ['compare.html', 'Before / After'],
+];
+
+function topbar(active) {
+  const links = NAV.map(([href, label]) =>
+    `<a href="${href}" class="${href === active ? 'active' : ''}">${label}</a>`).join('');
+  return `<div class="topbar">
+      <div>
+        <div class="brand">Aarogya<span>Q</span></div>
+        <div class="tagline">AI triage &amp; dynamic OPD queue</div>
+      </div>
+      <span id="livedot" style="font-size:12px;color:var(--muted)">● connecting</span>
+      <nav>${links}</nav>
+    </div>`;
+}
+
+function mins(n) {
+  n = Math.round(n);
+  if (n < 60) return `${n} min`;
+  return `${Math.floor(n / 60)}h ${n % 60}m`;
+}
+
+function clock(iso) {
+  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"]/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+function toast(msg, kind = 'info') {
+  let box = document.getElementById('toastbox');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'toastbox';
+    box.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:200;display:flex;flex-direction:column;gap:9px';
+    document.body.appendChild(box);
+  }
+  const colors = { info: 'var(--accent)', ok: 'var(--ok)', nfc: 'var(--nfc)', err: 'var(--danger)' };
+  const t = document.createElement('div');
+  t.style.cssText = `background:var(--panel);border:1px solid var(--line);border-left:4px solid ${colors[kind] || colors.info};
+    padding:12px 16px;border-radius:10px;font-size:14px;max-width:340px;box-shadow:0 8px 24px rgba(0,0,0,.4)`;
+  t.textContent = msg;
+  box.appendChild(t);
+  setTimeout(() => t.remove(), 3800);
+}

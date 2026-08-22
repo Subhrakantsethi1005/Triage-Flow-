@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NFC / RFID Reader Network - AarogyaQ</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div id="nav"></div>
+  <div class="wrap">
+
+    <div class="banner nfc">
+      <span style="font-size:20px">&#128225;</span>
+      <div><b>Digital twin of the hospital's reader network.</b>
+      Pick a card, then touch it to any reader. Real hardware drops into the same code path:
+      a USB RFID reader types the UID straight into this page, and Web NFC on Android calls the same endpoint.</div>
+    </div>
+
+    <div class="grid side">
+      <div>
+        <div class="card" style="margin-bottom:18px">
+          <h2>1. Patient card wallet</h2>
+          <p class="sub">Reusable NFC OPD cards, linked to ABHA health IDs. Click one to hold it.</p>
+          <div class="cardlist" id="cards"></div>
+        </div>
+
+        <div class="card">
+          <h2>2. Reader network</h2>
+          <p class="sub">Tap points around the hospital. Click a reader to touch the held card to it.</p>
+          <div class="readers" id="readers"></div>
+
+          <div id="checkinbox" class="hidden" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line)">
+            <h2 style="font-size:14px">Kiosk check-in</h2>
+            <p class="sub">The card supplies name, age, vulnerability flags and history. The patient only
+              picks a complaint - that is the entire interaction.</p>
+            <div class="row">
+              <div>
+                <label for="complaint">Complaint</label>
+                <select id="complaint"></select>
+              </div>
+              <div>
+                <label for="pain">Pain (0-10)</label>
+                <input type="number" id="pain" min="0" max="10" value="3">
+              </div>
+            </div>
+            <div class="btnrow">
+              <button class="nfc" onclick="tapCheckin()">&#128225; Tap card to check in</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card" style="margin-bottom:18px">
+          <h2>Hardware bridge</h2>
+          <p class="sub">The simulator and real hardware share one endpoint: <span class="mono">POST /api/nfc/tap</span></p>
+          <label for="uidin">Scan or type a card UID</label>
+          <input id="uidin" class="mono" placeholder="OPD-1001" autocomplete="off">
+          <div class="qmeta" style="margin-top:8px">A USB RFID reader acts as a keyboard - it types the UID
+            here and presses Enter. No driver code required.</div>
+          <div class="btnrow">
+            <button class="sm" onclick="manualScan()">Simulate scan</button>
+            <button class="sm hidden" id="webnfc" onclick="scanRealTag()">Scan real NFC tag</button>
+          </div>
+          <div id="hwnote" class="qmeta" style="margin-top:10px"></div>
+        </div>
+
+        <div class="card">
+          <h2>Tap log</h2>
+          <p class="sub">Every tap is a timestamp. These are ground-truth timings, not estimates.</p>
+          <div class="taplog" id="taps"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script>
+    document.getElementById('nav').innerHTML = topbar('nfc.html');
+
+    const ZONE_ICONS = {
+      KIOSK: '&#127974;', TRIAGE: '&#129658;', WAITING: '&#128106;',
+      DOCTOR: '&#129658;', PHARMACY: '&#128138;', LAB: '&#129514;', EXIT: '&#128682;',
+    };
+
+    let cards = [], zones = {}, held = null, snapshot = null;
+
+    async function boot() {
+      const meta = await API.get('/api/meta');
+      zones = meta.zones;
+      document.getElementById('complaint').innerHTML = meta.complaints
+        .map(c => `<option value="${c.code}">${c.label}${c.red_flag ? '  (red flag)' : ''}</option>`).join('');
+      renderReaders();
+      await loadCards();
+      if ('NDEFReader' in window) {
+        document.getElementById('webnfc').classList.remove('hidden');
+        document.getElementById('hwnote').textContent = 'Web NFC available in this browser.';
+      } else {
+        document.getElementById('hwnote').textContent =
+          'Web NFC not available here (needs Chrome on Android over HTTPS). Simulator active.';
+      }
+    }
+
+    async function loadCards() {
+      const res = await API.get('/api/nfc/cards');
+      cards = res.cards;
+      renderCards();
+    }
+
+    function renderCards() {
+      document.getElementById('cards').innerHTML = cards.map(c => {
+        const tags = [];
+        if (c.is_pregnant) tags.push('pregnant');
+        if (c.has_disability) tags.push('disability');
+        if (c.age >= 65) tags.push('senior');
+        if (c.age < 5) tags.push('child');
+        if (c.distance_km > 50) tags.push(Math.round(c.distance_km) + ' km away');
+        return `<div class="nfccard ${held === c.uid ? 'selected' : ''}" onclick="hold('${c.uid}')">
+          <span class="wave">&#128246;</span>
+          <div class="uid">${esc(c.uid)}</div>
+          <div class="cname">${esc(c.name)}</div>
+          <div class="cmeta">${c.age}y ${esc(c.sex)} &middot; ${c.visit_count} past visits</div>
+          <div class="cmeta" style="margin-top:5px">${(c.chronic || []).join(', ') || 'no chronic conditions'}</div>
+          <div style="margin-top:7px">${tags.map(t => `<span class="tag">${t}</span>`).join(' ')}</div>
+          ${c.active_token ? `<div style="margin-top:7px"><span class="pill ok">in queue ${esc(c.active_token)}</span></div>` : ''}
+        </div>`;
+      }).join('');
+    }
+
+    function renderReaders() {
+      document.getElementById('readers').innerHTML = Object.entries(zones).map(([id, label]) =>
+        `<div class="reader" id="z-${id}" onclick="tapAt('${id}')">
+          <div class="icon">${ZONE_ICONS[id] || '&#128225;'}</div>
+          <div class="zname">${esc(label)}</div>
+          <div class="zid mono">${esc(id)}</div>
+        </div>`).join('');
+    }
+
+    function hold(uid) {
+      held = uid;
+      document.getElementById('uidin').value = uid;
+      renderCards();
+      const card = cards.find(c => c.uid === uid);
+      document.getElementById('checkinbox').classList.toggle('hidden', !!card.active_token);
+      toast(`Holding ${card.name}'s card`, 'nfc');
+    }
+
+    async function tapAt(zone) {
+      if (!held) return toast('Select a patient card first', 'err');
+      const el = document.getElementById('z-' + zone);
+      el.classList.add('armed');
+      setTimeout(() => el.classList.remove('armed'), 700);
+
+      const card = cards.find(c => c.uid === held);
+      if (zone === 'KIOSK' && !card.active_token) return tapCheckin();
+
+      try {
+        const res = await API.post('/api/nfc/tap', { uid: held, zone, note: 'Tapped at ' + zones[zone] });
+        toast(`${card.name} -> ${zones[zone]}`, 'nfc');
+        if (zone === 'DOCTOR') toast('Consultation auto-started by tap', 'ok');
+        if (zone === 'EXIT') toast('Patient left - queue slot released', 'info');
+      } catch (e) { toast(String(e.message), 'err'); }
+      await loadCards();
+    }
+
+    async function tapCheckin() {
+      if (!held) return toast('Select a card first', 'err');
+      try {
+        const res = await API.post('/api/nfc/checkin', {
+          uid: held,
+          complaint_code: document.getElementById('complaint').value,
+          pain_score: +document.getElementById('pain').value,
+        });
+        if (res.duplicate) toast('Already in the queue', 'info');
+        else toast(`${res.card_name} checked in as ${res.visit.token} - ${res.visit.urgency_label}`, 'ok');
+      } catch (e) { toast(String(e.message), 'err'); }
+      await loadCards();
+    }
+
+    async function manualScan() {
+      const uid = document.getElementById('uidin').value.trim().toUpperCase();
+      if (!uid) return;
+      if (!cards.find(c => c.uid === uid)) return toast('Unknown card ' + uid, 'err');
+      hold(uid);
+    }
+
+    // --- USB RFID keyboard-wedge support -----------------------------
+    // Hardware readers emulate a keyboard: they type the UID very fast and
+    // press Enter. We detect that burst and treat it as a scan.
+    let buf = '', last = 0;
+    document.addEventListener('keydown', (e) => {
+      if (document.activeElement === document.getElementById('uidin')) {
+        if (e.key === 'Enter') manualScan();
+        return;
+      }
+      const now = Date.now();
+      if (now - last > 120) buf = '';
+      last = now;
+      if (e.key === 'Enter' && buf.length >= 4) {
+        document.getElementById('uidin').value = buf;
+        manualScan();
+        buf = '';
+      } else if (e.key.length === 1) {
+        buf += e.key;
+      }
+    });
+
+    async function scanRealTag() {
+      try {
+        const reader = new NDEFReader();
+        await reader.scan();
+        toast('Hold an NFC tag to the phone', 'nfc');
+        reader.onreading = (ev) => {
+          document.getElementById('uidin').value = ev.serialNumber;
+          toast('Tag ' + ev.serialNumber, 'nfc');
+        };
+      } catch (e) { toast('NFC scan failed: ' + e.message, 'err'); }
+    }
+
+    liveQueue((snap) => {
+      snapshot = snap;
+      document.getElementById('taps').innerHTML = snap.taps.length
+        ? snap.taps.map(t => `<div class="tapitem">
+            <span>&#128225;</span>
+            <div><b>${esc(t.card_name || t.uid)}</b> at <b>${esc(t.zone_label)}</b>
+              <div class="qmeta">${esc(t.note || '')}</div></div>
+            <span class="t">${clock(t.at)}</span></div>`).join('')
+        : '<div class="empty">No taps yet.</div>';
+    });
+
+    boot();
+  </script>
+</body>
+</html>

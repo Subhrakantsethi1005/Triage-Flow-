@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Before / After NFC - AarogyaQ</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div id="nav"></div>
+  <div class="wrap">
+
+    <div class="card" style="margin-bottom:18px">
+      <h2>What the challenge changed</h2>
+      <p class="sub">Baseline (v1) was a working AI triage queue. Adding NFC/RFID did not bolt a gadget on -
+        it closed the system's biggest blind spot: the software had no idea whether a patient was
+        physically still in the building.</p>
+      <div class="toggle" style="margin-top:10px">
+        <label class="switch" style="margin:0"><input type="checkbox" id="nfctoggle" checked><span class="slider"></span></label>
+        <span>NFC layer active - flip this off to watch the system revert to v1 behaviour</span>
+      </div>
+    </div>
+
+    <div class="grid four" style="margin-bottom:18px">
+      <div class="card stat"><div class="big" id="m-checkin">-</div><div class="lbl">Avg check-in time</div></div>
+      <div class="card stat"><div class="big" id="m-taps">-</div><div class="lbl">Tap events logged</div></div>
+      <div class="card stat"><div class="big" id="m-nfc">-</div><div class="lbl">Card check-ins</div></div>
+      <div class="card stat"><div class="big" id="m-absent">-</div><div class="lbl">Absent, auto-parked</div></div>
+    </div>
+
+    <div class="card">
+      <h2>Side by side</h2>
+      <table class="cmp">
+        <thead><tr><th style="width:22%">Capability</th><th style="width:39%">Before - v1 (software only)</th>
+          <th style="width:39%">After - v2 (NFC / RFID layer)</th></tr></thead>
+        <tbody>
+          <tr><td>Check-in</td>
+            <td class="before">Patient types name, age, phone on a touchscreen. ~95 seconds, often with staff help.</td>
+            <td class="after">Tap the OPD card. ~4 seconds. Identity, age, chronic conditions and vulnerability flags load automatically.</td></tr>
+          <tr><td>Identity</td>
+            <td class="before">Free text. "R. Kumar" and "Ramesh Kumar" become two different patients.</td>
+            <td class="after">Card UID is the primary key, linked to the ABHA health ID. One patient, one record, every visit.</td></tr>
+          <tr><td>Is the patient here?</td>
+            <td class="before">Unknown. The system calls a token and hopes someone walks in.</td>
+            <td class="after">Reader taps prove presence. Absent patients are parked, not skipped, and rejoin on their next tap.</td></tr>
+          <tr><td>No-shows</td>
+            <td class="before">Doctor sits idle while a token is called three times.</td>
+            <td class="after">If no reader has seen the card recently, the queue moves to the next present patient automatically.</td></tr>
+          <tr><td>Wait-time data</td>
+            <td class="before">Service times are model estimates. Nothing measures reality.</td>
+            <td class="after">Kiosk-to-door-to-exit taps give true, per-patient timings, which retrain the service-time model on real data.</td></tr>
+          <tr><td>Consultation start</td>
+            <td class="before">Staff must remember to press a button.</td>
+            <td class="after">The tap at the consultation door starts the consultation. Zero staff workload.</td></tr>
+          <tr><td>Literacy barrier</td>
+            <td class="before">Requires reading and typing - hard for elderly and low-literacy patients.</td>
+            <td class="after">One tap. No typing, no reading, no smartphone needed.</td></tr>
+          <tr><td>Works offline</td>
+            <td class="before">Kiosk needs the network to identify anyone.</td>
+            <td class="after">Card carries the identity; readers queue taps locally and sync when the link returns.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="grid two" style="margin-top:18px">
+      <div class="card">
+        <h2>The one-line argument</h2>
+        <p class="sub" style="font-size:15px;line-height:1.6;color:var(--ink)">
+          Before NFC, our AI predicted the queue.<br>
+          After NFC, our AI <b>measures</b> it - and a system that measures itself gets better every day.
+        </p>
+        <p class="sub">Presence data also makes the core algorithm safer: the fairness rule that stops routine
+          patients from being starved only works if "waiting" means someone is actually waiting.</p>
+      </div>
+      <div class="card">
+        <h2>Continuity into the next round</h2>
+        <p class="sub">The card layer is the billing and identity substrate the financial model needs:
+          per-card issuance cost, per-visit reuse, and a hardware footprint of one reader per tap point.
+          Nothing built here gets thrown away.</p>
+        <div id="cost"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script>
+    document.getElementById('nav').innerHTML = topbar('compare.html');
+
+    document.getElementById('nfctoggle').addEventListener('change', async (e) => {
+      await API.post('/api/config/nfc', { enabled: e.target.checked });
+      toast(e.target.checked ? 'NFC layer ON (v2)' : 'NFC layer OFF - system is now v1', 'nfc');
+    });
+
+    liveQueue((snap) => {
+      document.getElementById('m-checkin').textContent = snap.nfc.avg_checkin_seconds + 's';
+      document.getElementById('m-taps').textContent = snap.nfc.taps_logged;
+      document.getElementById('m-nfc').textContent = snap.nfc.nfc_checkins + '/' + snap.nfc.total_checkins;
+      document.getElementById('m-absent').textContent = snap.nfc.absent_parked;
+      document.getElementById('nfctoggle').checked = snap.nfc_enabled;
+
+      const saved = Math.round((95 - 4) * snap.nfc.nfc_checkins / 60);
+      document.getElementById('cost').innerHTML = `
+        <div class="tapitem"><div>NFC cards issued<div class="qmeta">reusable, one per patient</div></div>
+          <span class="t">${snap.nfc.cards_registered}</span></div>
+        <div class="tapitem"><div>Staff time saved so far<div class="qmeta">at 91s saved per card check-in</div></div>
+          <span class="t">${saved} min</span></div>`;
+    });
+  </script>
+</body>
+</html>

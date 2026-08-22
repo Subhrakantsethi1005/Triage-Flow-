@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Patient Check-in - AarogyaQ</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div id="nav"></div>
+  <div class="wrap">
+    <div class="grid side">
+
+      <div class="card">
+        <h2>Check in</h2>
+        <p class="sub">Two ways in. The card path is one tap; the form path is for first-time patients.</p>
+
+        <!-- NFC fast path -->
+        <div style="background:linear-gradient(135deg,#241c46,#182741);border:1px solid #3b2f6b;
+                    border-radius:13px;padding:18px;margin-bottom:20px">
+          <div style="display:flex;align-items:center;gap:12px">
+            <span style="font-size:30px">&#128225;</span>
+            <div>
+              <div style="font-weight:700">Have an OPD card or wristband?</div>
+              <div class="qmeta">Tap it on the reader - we already know who you are.</div>
+            </div>
+          </div>
+          <label for="uid">Card UID (or tap / scan)</label>
+          <input id="uid" class="mono" placeholder="OPD-1001" autocomplete="off" autofocus>
+          <div id="cardpreview" style="margin-top:12px"></div>
+          <div class="btnrow">
+            <button class="nfc" onclick="readCard()">Read card</button>
+            <button class="sm" onclick="location.href='nfc.html'">Open reader simulator</button>
+          </div>
+        </div>
+
+        <!-- manual path -->
+        <details id="manual">
+          <summary style="cursor:pointer;color:var(--muted);font-size:14px;padding:8px 0">
+            First visit / no card - fill the form instead
+          </summary>
+
+          <div class="row">
+            <div><label for="name">Full name</label><input id="name" placeholder="e.g. Sunita Devi"></div>
+            <div class="row">
+              <div><label for="age">Age</label><input type="number" id="age" min="0" max="120" value="35"></div>
+              <div><label for="sex">Sex</label>
+                <select id="sex"><option>F</option><option>M</option><option>Other</option></select></div>
+            </div>
+          </div>
+
+          <label for="complaint">What brings you here?</label>
+          <select id="complaint"></select>
+
+          <div class="row three">
+            <div><label for="pain">Pain (0-10)</label><input type="number" id="pain" min="0" max="10" value="2"></div>
+            <div><label for="days">Days unwell</label><input type="number" id="days" min="0" value="2"></div>
+            <div><label for="dist">Distance (km)</label><input type="number" id="dist" min="0" value="5"></div>
+          </div>
+
+          <label style="margin-top:16px;color:var(--ink);font-size:14px">Vitals (optional - triage desk)</label>
+          <div class="row three">
+            <div><label for="temp">Temp (C)</label><input type="number" step="0.1" id="temp" value="37.0"></div>
+            <div><label for="spo2">SpO2 (%)</label><input type="number" id="spo2" value="98"></div>
+            <div><label for="hr">Pulse</label><input type="number" id="hr" value="80"></div>
+          </div>
+
+          <div class="checks">
+            <label><input type="checkbox" id="preg"> Pregnant</label>
+            <label><input type="checkbox" id="dis"> Disability</label>
+            <label><input type="checkbox" id="fast"> Fasting for a test</label>
+            <label><input type="checkbox" id="follow"> Follow-up visit</label>
+          </div>
+
+          <div class="btnrow">
+            <button class="primary" onclick="manualCheckin()">Check in</button>
+          </div>
+        </details>
+      </div>
+
+      <div>
+        <div class="card" id="result-card">
+          <h2>Your place in the queue</h2>
+          <div id="result"><div class="empty">Check in to see your token, position and live wait time.</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script>
+    document.getElementById('nav').innerHTML = topbar('kiosk.html');
+    let myVisit = null, heldCard = null;
+
+    API.get('/api/meta').then(m => {
+      document.getElementById('complaint').innerHTML = m.complaints
+        .map(c => `<option value="${c.code}">${c.label}</option>`).join('');
+    });
+
+    async function readCard() {
+      const uid = document.getElementById('uid').value.trim().toUpperCase();
+      if (!uid) return toast('Tap or type a card UID', 'err');
+      try {
+        const res = await API.get('/api/nfc/card/' + encodeURIComponent(uid));
+        heldCard = res.card;
+        const c = res.card;
+        const tags = [];
+        if (c.is_pregnant) tags.push('pregnant');
+        if (c.has_disability) tags.push('disability');
+        if (c.age >= 65) tags.push('senior citizen');
+        if (c.age < 5) tags.push('young child');
+        if (c.distance_km > 50) tags.push(Math.round(c.distance_km) + ' km travelled');
+
+        document.getElementById('cardpreview').innerHTML = `
+          <div class="banner nfc" style="margin:0">
+            <div><b>${esc(c.name)}</b>, ${c.age}y ${esc(c.sex)}
+              <div class="qmeta">ABHA ${esc(c.abha_id || '-')} &middot; ${c.visit_count} previous visits
+                &middot; ${(c.chronic || []).join(', ') || 'no chronic conditions'}</div>
+              <div style="margin-top:6px">${tags.map(t => `<span class="tag">${t}</span>`).join(' ')}</div>
+            </div>
+          </div>
+          <label for="ccomplaint">What brings you here today?</label>
+          <select id="ccomplaint"></select>
+          <div class="btnrow"><button class="nfc" onclick="cardCheckin()">Confirm check-in</button></div>`;
+
+        const meta = await API.get('/api/meta');
+        document.getElementById('ccomplaint').innerHTML = meta.complaints
+          .map(x => `<option value="${x.code}">${x.label}</option>`).join('');
+
+        if (res.active_visit) {
+          myVisit = res.active_visit.id;
+          toast('Already checked in as ' + res.active_visit.token, 'info');
+        }
+      } catch (e) { toast('Unknown card', 'err'); }
+    }
+
+    async function cardCheckin() {
+      const res = await API.post('/api/nfc/checkin', {
+        uid: heldCard.uid,
+        complaint_code: document.getElementById('ccomplaint').value,
+      });
+      myVisit = res.visit.id;
+      toast('Checked in in 4 seconds', 'ok');
+    }
+
+    async function manualCheckin() {
+      const v = (id) => document.getElementById(id).value;
+      const c = (id) => document.getElementById(id).checked;
+      if (!v('name')) return toast('Please enter a name', 'err');
+      const res = await API.post('/api/checkin', {
+        name: v('name'), age: +v('age'), sex: v('sex'),
+        complaint_code: v('complaint'),
+        pain_score: +v('pain'), symptom_duration_days: +v('days'), distance_km: +v('dist'),
+        temperature_c: +v('temp'), spo2: +v('spo2'), heart_rate: +v('hr'),
+        is_pregnant: c('preg'), has_disability: c('dis'), is_fasting: c('fast'),
+        visit_type: c('follow') ? 'followup' : 'new',
+        checkin_mode: 'manual',
+      });
+      myVisit = res.visit.id;
+      toast('Checked in as ' + res.visit.token, 'ok');
+    }
+
+    function renderResult(snap) {
+      if (!myVisit) return;
+      const me = snap.queue.find(r => r.id === myVisit);
+      const box = document.getElementById('result');
+      if (!me) {
+        const done = snap.in_consult.find(v => v.id === myVisit);
+        box.innerHTML = done
+          ? '<div class="hero"><div class="wait">It is your turn</div><div class="note">Please go to the consultation room.</div></div>'
+          : '<div class="empty">Visit completed.</div>';
+        return;
+      }
+      const total = Math.max(me.wait_minutes + me.waited_minutes, 1);
+      const pct = Math.round((me.waited_minutes / total) * 100);
+      const flags = (me.red_flags || []).concat(me.vulnerability_reasons || []);
+      box.innerHTML = `
+        ${me.urgency >= 4 ? '<div class="banner crit">Priority case - you are being fast-tracked.</div>' : ''}
+        <div class="hero">
+          <div class="token">TOKEN ${esc(me.token)}</div>
+          <div class="pos">#${me.position}</div>
+          <div class="wait">about ${mins(me.wait_minutes)} to go</div>
+          <div class="note">${esc(me.department)} &middot; ${esc(me.complaint_label)}
+            &middot; <span class="pill u${me.urgency}">${me.urgency_label}</span></div>
+          <div class="bar"><i style="width:${pct}%"></i></div>
+          <div class="note">You have waited ${me.waited_minutes} min.
+            ${me.checkin_mode === 'nfc' ? 'Checked in by card tap.' : ''}</div>
+          ${flags.length ? `<div style="margin-top:12px">${flags.map(f => `<span class="tag">${esc(f)}</span>`).join(' ')}</div>` : ''}
+          <div class="note" style="margin-top:14px">Your position updates automatically as
+            urgent cases arrive and as your own waiting time counts in your favour.</div>
+        </div>`;
+    }
+
+    liveQueue(renderResult);
+  </script>
+</body>
+</html>

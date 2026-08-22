@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AarogyaQ - AI OPD Triage &amp; Queue</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div id="nav"></div>
+  <div class="wrap">
+
+    <div class="card" style="margin-bottom:18px">
+      <h2 style="font-size:22px">Outpatient triage that sorts by need, not by who queued at 6am</h2>
+      <p class="sub" style="font-size:14.5px;max-width:820px">
+        Indian public hospitals run OPD on arrival order. A three-minute medicine refill outranks a
+        seventy-year-old with chest pain because he reached the gate first. AarogyaQ replaces the
+        sorting rule: urgency, vulnerability and waiting time decide the order, and every patient sees
+        a live, honest estimate of when they will be seen.
+      </p>
+      <div class="grid four" style="margin-top:6px">
+        <div class="card stat" style="background:var(--panel-2)"><div class="big" id="s-waiting">-</div><div class="lbl">In queue now</div></div>
+        <div class="card stat" style="background:var(--panel-2)"><div class="big" id="s-avg">-</div><div class="lbl">Avg wait</div></div>
+        <div class="card stat" style="background:var(--panel-2)"><div class="big" id="s-doc">-</div><div class="lbl">Doctors</div></div>
+        <div class="card stat" style="background:var(--panel-2)"><div class="big" id="s-taps">-</div><div class="lbl">NFC taps</div></div>
+      </div>
+    </div>
+
+    <div class="grid two">
+      <div class="card">
+        <h2>Open a screen</h2>
+        <p class="sub">Three surfaces, one live queue. Open them in separate windows for the demo.</p>
+        <div class="btnrow">
+          <button class="primary" onclick="location.href='kiosk.html'">Patient kiosk</button>
+          <button onclick="location.href='dashboard.html'">Staff dashboard</button>
+          <button class="nfc" onclick="location.href='nfc.html'">NFC / RFID readers</button>
+          <button onclick="location.href='compare.html'">Before / after</button>
+        </div>
+        <h2 style="margin-top:22px">How the priority is decided</h2>
+        <p class="sub" style="line-height:1.7">
+          <b>1. Red-flag rules run first.</b> Chest pain, breathlessness, SpO2 under 92, an infant with
+          fever - these jump to CRITICAL without asking the model. Rules have veto power, so a
+          mis-scored model can never bury an emergency.<br>
+          <b>2. The model scores everyone else</b> 1-5 from symptoms, vitals and history.<br>
+          <b>3. Vulnerability adds points</b> - senior citizens, young children, pregnancy, disability,
+          patients who travelled over 50 km, patients fasting for a test.<br>
+          <b>4. Waiting time adds points continuously</b>, so a routine case rises steadily and can
+          never be starved by a stream of sicker arrivals.
+        </p>
+      </div>
+
+      <div class="card">
+        <h2>Demo script</h2>
+        <p class="sub">Ninety seconds, in this order.</p>
+        <ol style="line-height:1.85;font-size:14px;color:var(--muted);padding-left:20px">
+          <li>Open the <b>staff dashboard</b>. Eight patients already waiting, sorted by priority.</li>
+          <li>On the <b>kiosk</b>, check in "Alice, 24, mild fever" - she lands mid-queue with an honest ETA.</li>
+          <li>On the <b>NFC page</b>, hold Sunita Devi's card (71, travelled 62 km) and tap the kiosk reader with
+              complaint "chest pain". She goes straight to <b>#1</b>, and the dashboard flashes red.</li>
+          <li>Point at the bottom of the queue: Rakesh has waited 95 minutes and is climbing. Nobody is forgotten.</li>
+          <li>Tap a patient's card at <b>EXIT</b>. They are parked, the doctor is not left idle, and they
+              rejoin the moment they tap back in.</li>
+          <li>Open <b>Before / After</b> and flip the NFC switch off - the system visibly reverts to v1.</li>
+        </ol>
+        <div class="banner nfc" style="margin-top:12px">
+          <div><b>Engine status:</b> <span id="models" class="mono"></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script>
+    document.getElementById('nav').innerHTML = topbar('index.html');
+    API.get('/api/meta').then(m => {
+      document.getElementById('models').textContent =
+        `urgency: ${m.models.urgency} | service time: ${m.models.service_time}`;
+    });
+    liveQueue((snap) => {
+      document.getElementById('s-waiting').textContent = snap.stats.waiting;
+      document.getElementById('s-avg').textContent = snap.stats.avg_wait + 'm';
+      document.getElementById('s-doc').textContent = snap.doctors;
+      document.getElementById('s-taps').textContent = snap.nfc.taps_logged;
+    });
+  </script>
+</body>
+</html>
