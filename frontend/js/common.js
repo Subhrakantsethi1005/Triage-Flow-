@@ -50,7 +50,8 @@ const NAV = [
   ['station.html', 'Stations'],
   ['dashboard.html', 'Staff'],
   ['nfc.html', 'NFC / RFID'],
-  ['resilience.html', 'Silicon Budget'],
+  ['resilience.html', 'Silicon'],
+  ['budget.html', 'API Budget'],
   ['compare.html', 'Before / After'],
 ];
 

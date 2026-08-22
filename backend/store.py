@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .engine import eta as eta_engine
+from .engine import budget
 from .engine import catalogue
 from .engine import silicon
 from .engine.scoring import explain, priority_score, triage
@@ -177,6 +178,7 @@ class Store:
         self.visits: dict[int, Visit] = {}
         self.cards: dict[str, Card] = {}
         self.tap_log: list[dict] = []
+        self.ledger = budget.Ledger()
         self.orders: dict[int, Order] = {}
         self._order_ids = itertools.count(1)
         self.doctors: int = 2
@@ -313,7 +315,12 @@ class Store:
             visit.taps.append({"zone": zone, "at": stamp, "note": note})
             # Presence tracking: leaving the building marks you absent, any
             # in-hospital reader marks you present again.
+            was_present = visit.present
             visit.present = zone != "EXIT"
+            if was_present and not visit.present and visit.status == "waiting":
+                # They left while still queued. This is the one moment a paid
+                # message is genuinely worth it - no screen can reach them now.
+                self.notify(visit.id, "critical_recall" if visit.urgency >= 4 else "parked")
             if zone == "DOCTOR" and visit.status == "waiting":
                 # Patient physically arrived at the consultation door.
                 visit.status = "in_consult"
@@ -400,11 +407,37 @@ class Store:
             },
             "stations": self.station_summary(),
             "card_pool": self.pool_stats(),
+            "budget": budget.projection(self.ledger),
+            "messages": self.ledger.history[:10],
             "orders_open": len([o for o in self.orders.values() if o.status != "done"]),
             "silicon": silicon.budget(self.tier),
             "active_zones": self.active_zones(),
             "sms_log": self.sms_log[:8],
             "server_time": now_utc().isoformat(),
+        }
+
+    # -- patient messaging, under a hard budget -------------------------
+    def notify(self, visit_id: int, event_code: str) -> dict:
+        """Tell a patient something - through the cheapest channel that reaches them.
+
+        Every message in the system goes through here, so the monthly spend can
+        never drift: there is exactly one place that is allowed to cost money.
+        """
+        visit = self.visits.get(visit_id)
+        if not visit:
+            return {}
+        decision = budget.route(
+            self.ledger, event_code,
+            present=visit.present,
+            urgency=visit.urgency,
+            whatsapp_window=visit.checkin_mode == "sms",
+        )
+        budget.charge(self.ledger, decision, visit.name, event_code)
+        return {
+            "who": visit.name, "token": visit.token,
+            "event": budget.EVENTS[event_code].label,
+            "channel": decision.channel, "cost": decision.cost,
+            "sent": decision.sent, "reason": decision.reason,
         }
 
     # -- reusable test-card pool ---------------------------------------
@@ -553,6 +586,7 @@ class Store:
             visit.journey.append({"event": "completed", "what": order.test_label,
                                   "station": order.station, "at": order.completed_at})
             # Last test done - the card has done its job and goes back to the pool.
+            self.notify(visit.id, "result_ready")
             if visit.card_uid and self.pending_orders_count(visit.id) == 0:
                 card = self.get_card(visit.card_uid)
                 if card and card.kind == "TEST_CARD":

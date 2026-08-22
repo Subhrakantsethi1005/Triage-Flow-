@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API Budget - AarogyaQ</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div id="nav"></div>
+  <div class="wrap">
+
+    <div class="card" style="margin-bottom:18px">
+      <h2 style="font-size:20px">Running on Rs 1,500 a month of paid API</h2>
+      <p class="sub" style="max-width:900px;font-size:14.5px;line-height:1.65">
+        Every part of this system is self-hosted: the urgency model is scikit-learn on the
+        hospital's own CPU, there is no LLM call, no cloud, no maps API, no managed database,
+        no realtime service. <b>Exactly one thing costs money - reaching a patient who is not
+        in the building.</b> Naively that costs Rs 9,000 a month and blows the cap six times
+        over, so messages are rationed by clinical value.
+      </p>
+    </div>
+
+    <div class="grid four" style="margin-bottom:18px">
+      <div class="card stat"><div class="big" id="b-naive">-</div><div class="lbl">Naive Rs/month</div></div>
+      <div class="card stat"><div class="big" id="b-gov" style="color:var(--ok)">-</div><div class="lbl">Governed Rs/month</div></div>
+      <div class="card stat"><div class="big" id="b-cap">-</div><div class="lbl">Patients/day affordable</div></div>
+      <div class="card stat"><div class="big" id="b-free">-</div><div class="lbl">% messages free</div></div>
+    </div>
+
+    <div class="card" style="margin-bottom:18px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap">
+        <h2 style="margin:0">This month</h2>
+        <div class="qmeta" id="b-line"></div>
+      </div>
+      <div class="bar" style="height:14px;margin-top:12px"><i id="b-bar" style="width:0%"></i></div>
+      <div class="qmeta" style="margin-top:8px" id="b-note"></div>
+    </div>
+
+    <div class="grid side">
+      <div>
+        <div class="card" style="margin-bottom:18px">
+          <h2>The rule</h2>
+          <p class="sub" style="font-size:15px;color:var(--ink);line-height:1.6">
+            Spend money only on patients who are <b>not in the building</b>.
+          </p>
+          <p class="sub">If they are in the waiting hall, the display board and their own open
+            page already tell them everything, and both cost nothing. A paid message only buys
+            something when the patient cannot see a screen. <b>Presence tracking - the thing the
+            NFC layer gave us - is what makes that decision possible.</b>
+            The chip challenge and the money challenge turn out to have the same answer.</p>
+
+          <table class="cmp" style="margin-top:14px">
+            <thead><tr><th>Situation</th><th>Channel</th><th>Cost</th></tr></thead>
+            <tbody>
+              <tr><td>Patient is in the hall</td><td class="after">Hall screen + web push</td><td class="after">Rs 0</td></tr>
+              <tr><td>Informational only</td><td class="after">Their open page</td><td class="after">Rs 0</td></tr>
+              <tr><td>Away, messaged us in 24h</td><td class="after">WhatsApp service window</td><td class="after">Rs 0</td></tr>
+              <tr><td>Away, routine</td><td>WhatsApp utility template</td><td>Rs 0.125</td></tr>
+              <tr><td>Away, urgent</td><td>SMS</td><td>Rs 0.15</td></tr>
+              <tr><td>Budget exhausted, routine</td><td class="before">Held for the free channel</td><td class="after">Rs 0</td></tr>
+              <tr><td>Budget exhausted, <b>safety</b></td><td>SMS from the reserve</td><td>Rs 0.15</td></tr>
+            </tbody>
+          </table>
+          <p class="sub" style="margin-top:12px">Rs 150 of the cap is a <b>clinical safety reserve</b>
+            that only emergency recalls may draw on. A month of routine traffic can never leave an
+            emergency unreachable - the budget bends the queue, never the patient's safety.</p>
+        </div>
+
+        <div class="card">
+          <h2>Every service, and what we pay for it</h2>
+          <div id="sheet"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card" style="margin-bottom:18px">
+          <h2>Try it</h2>
+          <p class="sub">Send the same message to a patient who is here, and one who has left.</p>
+          <label for="who">Patient</label>
+          <select id="who"></select>
+          <label for="ev">Message</label>
+          <select id="ev"></select>
+          <div class="btnrow">
+            <button class="primary" onclick="send()">Send</button>
+            <button class="sm" onclick="API.post('/api/budget/reset').then(()=>toast('Ledger reset'))">Reset ledger</button>
+          </div>
+          <div class="qmeta" style="margin-top:10px">Tip: tap someone at EXIT on the NFC page first,
+            then message them - watch the channel switch from free to paid.</div>
+        </div>
+
+        <div class="card">
+          <h2>Message log</h2>
+          <p class="sub">Every message, its channel and its cost.</p>
+          <div class="taplog" id="log"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script>
+    document.getElementById('nav').innerHTML = topbar('budget.html');
+    let info = null;
+
+    async function boot() {
+      info = await API.get('/api/budget');
+      document.getElementById('ev').innerHTML = Object.entries(info.events)
+        .map(([k, v]) => `<option value="${k}">${esc(v.label)}${v.safety ? '  (safety)' : ''}</option>`).join('');
+      document.getElementById('sheet').innerHTML = info.cost_sheet.map(c => `
+        <div class="tapitem" style="border-left-color:${c.unit_inr ? 'var(--warn)' : 'var(--ok)'}">
+          <div><b>${esc(c.item)}</b><div class="qmeta">${esc(c.how)} &middot; ${esc(c.note)}</div></div>
+          <span class="t" style="color:${c.unit_inr ? 'var(--warn)' : 'var(--ok)'}">
+            ${c.unit_inr ? 'Rs ' + c.unit_inr + '/msg' : 'Rs 0'}</span></div>`).join('');
+    }
+
+    async function send() {
+      const visit_id = +document.getElementById('who').value;
+      const event = document.getElementById('ev').value;
+      const r = await API.post('/api/notify', { visit_id, event });
+      toast(`${r.who}: ${r.channel} - Rs ${r.cost} (${r.reason})`, r.cost > 0 ? 'nfc' : 'ok');
+    }
+
+    liveQueue((snap) => {
+      const b = snap.budget;
+      document.getElementById('b-naive').textContent = b.naive_monthly_inr.toLocaleString('en-IN');
+      document.getElementById('b-gov').textContent = b.governed_monthly_inr.toLocaleString('en-IN');
+      document.getElementById('b-cap').textContent = b.max_patients_per_day.toLocaleString('en-IN');
+      document.getElementById('b-free').textContent = b.free_share + '%';
+
+      document.getElementById('b-line').textContent =
+        `Rs ${b.spent} of Rs ${b.cap} used  |  ${b.sent_paid} paid, ${b.sent_free} free, ${b.suppressed} held`;
+      const pct = Math.min(100, b.percent_used);
+      const bar = document.getElementById('b-bar');
+      bar.style.width = Math.max(pct, 1) + '%';
+      bar.style.background = pct > 90 ? 'var(--danger)' : pct > 60 ? 'var(--warn)'
+        : 'linear-gradient(90deg, var(--accent), var(--accent-2))';
+      document.getElementById('b-note').innerHTML =
+        `Projection assumes ${b.assumptions.reach_events_per_visit} reach-worthy moments per visit,
+         ${Math.round(b.assumptions.absent_rate * 100)}% of them with the patient away, and
+         ${Math.round(b.assumptions.whatsapp_free_window_rate * 100)}% of those reachable free
+         inside the WhatsApp 24h window, at Rs ${b.assumptions.sms_inr}/SMS.
+         <b style="color:${b.within_budget ? 'var(--ok)' : 'var(--danger)'}">
+         ${b.within_budget ? 'Within budget with room to spare' : 'OVER BUDGET'}</b> -
+         a <b>${b.headroom_x}x</b> reduction against messaging everybody.`;
+
+      const opts = snap.queue.map(r =>
+        `<option value="${r.id}">${esc(r.name)} - ${r.present ? 'here' : 'AWAY'}</option>`).join('');
+      const sel = document.getElementById('who');
+      if (sel.innerHTML !== opts) { const keep = sel.value; sel.innerHTML = opts; sel.value = keep; }
+
+      document.getElementById('log').innerHTML = (snap.messages || []).length
+        ? snap.messages.map(m => `<div class="tapitem"
+            style="border-left-color:${!m.sent ? 'var(--muted)' : m.cost > 0 ? 'var(--warn)' : 'var(--ok)'}">
+            <div><b>${esc(m.who)}</b> - ${esc(m.event)}
+              <div class="qmeta">${esc(m.channel)} &middot; ${esc(m.reason)}</div></div>
+            <span class="t">${m.cost > 0 ? 'Rs ' + m.cost : m.sent ? 'free' : 'held'}</span></div>`).join('')
+        : '<div class="empty">No messages yet.</div>';
+    });
+
+    boot();
+  </script>
+</body>
+</html>

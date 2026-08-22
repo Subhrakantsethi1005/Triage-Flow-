@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .engine.predict import model_status
+from .engine import budget
 from .engine import catalogue
 from .engine import silicon
 from .engine.taxonomy import BY_CODE, COMPLAINTS, DEPARTMENTS
@@ -531,6 +532,38 @@ async def sms_checkin(data: dict = Body(...)):
     out = reply(msg)
     await hub.broadcast()
     return out
+
+
+@app.get("/api/budget")
+def get_budget(patients_per_day: int = 1000) -> dict:
+    return {
+        "projection": budget.projection(store.ledger, patients_per_day),
+        "channels": budget.CHANNELS,
+        "events": {k: {"label": v.label, "safety": v.safety,
+                       "needs_reach": v.needs_reach} for k, v in budget.EVENTS.items()},
+        "cost_sheet": [
+            {"item": a, "how": b, "unit_inr": c, "note": d}
+            for a, b, c, d in budget.COST_SHEET
+        ],
+        "history": store.ledger.history[:40],
+    }
+
+
+@app.post("/api/notify")
+async def notify(data: dict = Body(...)) -> dict:
+    """Send a patient a message - the governor decides the channel and the cost."""
+    result = store.notify(int(data.get("visit_id", 0)), data.get("event", "turn_near"))
+    if not result:
+        raise HTTPException(404, "visit not found")
+    await hub.broadcast()
+    return result
+
+
+@app.post("/api/budget/reset")
+async def reset_budget() -> dict:
+    store.ledger = budget.Ledger()
+    await hub.broadcast()
+    return {"ok": True}
 
 
 @app.post("/api/config/tier")

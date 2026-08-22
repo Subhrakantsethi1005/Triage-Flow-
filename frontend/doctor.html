@@ -201,8 +201,16 @@
 
     async function refreshOrders() {
       if (!openId) return;
-      const rec = await API.get('/api/patient/' + openId);
-      renderOrders(rec.orders);
+      try {
+        const rec = await API.get('/api/patient/' + openId);
+        renderOrders(rec.orders);
+      } catch (e) {
+        // The visit is gone - server restarted or the demo was reset.
+        // Close the record rather than throwing on every tick.
+        openId = null;
+        document.getElementById('who').textContent = 'Select a patient from the queue on the right.';
+        document.getElementById('record').innerHTML = '<div class="empty">No patient open.</div>';
+      }
     }
 
     async function sendOrders() {
