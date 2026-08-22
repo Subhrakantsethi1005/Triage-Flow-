@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .engine import eta as eta_engine
+from .engine import silicon
 from .engine.scoring import explain, priority_score, triage
 from .engine.taxonomy import get as get_complaint
 
@@ -31,9 +32,17 @@ ZONES = {
 
 STATUSES = ("waiting", "in_consult", "completed", "no_show")
 
-# Measured check-in duration, used for the before/after comparison.
-MANUAL_CHECKIN_SECONDS = 95.0
-NFC_CHECKIN_SECONDS = 4.0
+# Measured check-in duration per identity channel, in seconds.
+# The whole point of the silicon-tier argument: removing chips costs
+# seconds of convenience, not quality of care.
+CHECKIN_SECONDS = {
+    "manual": 95.0,   # typed on a touchscreen
+    "nfc": 4.0,       # card tap
+    "qr": 9.0,        # printed QR held to a camera
+    "sms": 35.0,      # feature phone, no kiosk at all
+}
+MANUAL_CHECKIN_SECONDS = CHECKIN_SECONDS["manual"]
+NFC_CHECKIN_SECONDS = CHECKIN_SECONDS["nfc"]
 
 
 def now_utc() -> datetime:
@@ -123,6 +132,8 @@ class Store:
         self.tap_log: list[dict] = []
         self.doctors: int = 2
         self.nfc_enabled: bool = True
+        self.tier: int = 2          # silicon budget tier (0 = zero new chips)
+        self.sms_log: list[dict] = []
         self._ids = itertools.count(1)
         self._tokens = itertools.count(1)
 
@@ -132,6 +143,11 @@ class Store:
         self.tap_log.clear()
         self._ids = itertools.count(1)
         self._tokens = itertools.count(1)
+
+    def active_zones(self) -> dict[str, str]:
+        """Tap points that physically exist at the current silicon tier."""
+        allowed = silicon.get(self.tier).zones
+        return {z: ZONES[z] for z in allowed}
 
     # -- cards ---------------------------------------------------------
     def register_card(self, card: Card) -> Card:
@@ -188,7 +204,7 @@ class Store:
             checked_in_at=(data.get("checked_in_at") or now_utc().isoformat()),
             card_uid=data.get("card_uid"),
             checkin_mode=mode,
-            checkin_seconds=NFC_CHECKIN_SECONDS if mode == "nfc" else MANUAL_CHECKIN_SECONDS,
+            checkin_seconds=CHECKIN_SECONDS.get(mode, MANUAL_CHECKIN_SECONDS),
             present=True,
         )
         self.visits[vid] = visit
@@ -312,6 +328,9 @@ class Store:
                     sum(v.checkin_seconds for v in self.visits.values()) / len(self.visits), 1
                 ) if self.visits else 0.0,
             },
+            "silicon": silicon.budget(self.tier),
+            "active_zones": self.active_zones(),
+            "sms_log": self.sms_log[:8],
             "server_time": now_utc().isoformat(),
         }
 

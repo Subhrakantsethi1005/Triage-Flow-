@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Silicon Budget - AarogyaQ</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div id="nav"></div>
+  <div class="wrap">
+
+    <div class="card" style="margin-bottom:18px">
+      <h2 style="font-size:20px">Running an NFC system through a semiconductor shortage</h2>
+      <p class="sub" style="max-width:900px;font-size:14.5px;line-height:1.65">
+        Round 1 made us depend on chips: readers, tablets, and the IC inside every card.
+        A shortage makes those unbuyable. Our answer is not to buy fewer chips - it is that
+        <b>identity in this system was never NFC. It is a string.</b> NFC is one way of delivering
+        that string. Remove the silicon and the same string arrives as a printed QR code, an SMS
+        from a feature phone, or six characters typed by a clerk. Everything downstream is untouched.
+      </p>
+    </div>
+
+    <div class="grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:18px" id="tiers"></div>
+
+    <div class="grid side">
+      <div>
+        <div class="card" style="margin-bottom:18px">
+          <h2>Chipless identity: the printed OPD card</h2>
+          <p class="sub">A QR code is a chipless RFID tag. It carries the same UID, costs about
+            20 paise, and prints on the paper OPD card the hospital already issues.
+            The reader is a camera that already exists.</p>
+          <div style="display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start">
+            <div id="paperCard" style="background:#f8f6ef;color:#1a1a1a;border-radius:11px;padding:16px;
+                 width:260px;font-family:Georgia,serif;box-shadow:0 8px 22px rgba(0,0,0,.45)">
+              <div style="font-size:11px;letter-spacing:1px;text-transform:uppercase;color:#6b6b6b">
+                District Headquarters Hospital</div>
+              <div style="font-weight:700;font-size:15px;margin:3px 0 8px">Outpatient Card</div>
+              <div id="qrbox" style="background:#fff;padding:6px;border-radius:6px;display:flex;justify-content:center"></div>
+              <div id="cardname" style="margin-top:9px;font-size:14px;font-weight:700"></div>
+              <div id="carduid" style="font-family:Consolas,monospace;font-size:12px;color:#444"></div>
+              <div style="font-size:10px;color:#777;margin-top:7px">Bring this card on every visit</div>
+            </div>
+            <div style="flex:1;min-width:230px">
+              <label for="qruid">Print a card for</label>
+              <select id="qruid"></select>
+              <div class="btnrow">
+                <button class="primary" onclick="scanQR()">Scan this QR at the kiosk</button>
+              </div>
+              <div class="qmeta" style="margin-top:12px;line-height:1.6">
+                Cost per card: <b>Rs 0.20</b> vs <b>Rs 25</b> for an NFC card.<br>
+                Semiconductors required: <b>zero</b>.<br>
+                Check-in time: <b>9 s</b> vs 4 s by tap, vs 95 s typed.<br><br>
+                At a 1,000-patient-a-day district hospital that is
+                <b style="color:var(--ok)">Rs 22,000/yr</b> in printed cards against
+                <b style="color:var(--danger)">Rs 27,50,000/yr</b> in NFC cards -
+                a <b>125x</b> difference for the same triage quality.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Chipless identity: SMS from a feature phone</h2>
+          <p class="sub">No kiosk, no reader, no smartphone, no app. Works on 2G on a Rs 800 handset -
+            which is what the rural patients travelling 60 km actually carry.</p>
+          <div style="display:flex;gap:20px;flex-wrap:wrap">
+            <div style="background:#0a0f1a;border:2px solid var(--line);border-radius:22px;padding:14px;width:270px">
+              <div style="text-align:center;font-size:11px;color:var(--muted);margin-bottom:10px">
+                SMS to 9-4-4-4-4</div>
+              <div id="smsthread" style="min-height:180px;display:flex;flex-direction:column;gap:8px;
+                   font-size:12.5px;max-height:260px;overflow-y:auto"></div>
+              <input id="smstext" placeholder="OPD-1006 fever" style="margin-top:10px;font-size:13px"
+                     onkeydown="if(event.key==='Enter')sendSms()">
+              <button class="primary sm" style="width:100%;margin-top:8px" onclick="sendSms()">Send SMS</button>
+            </div>
+            <div style="flex:1;min-width:230px">
+              <div class="qmeta" style="line-height:1.7">
+                Format: <span class="mono">CARD-ID COMPLAINT</span><br><br>
+                The server parses the complaint against the same 29-item taxonomy the kiosk uses,
+                runs the same triage engine, and replies with the token, position and wait estimate.
+                <br><br>Try: <span class="mono">OPD-1002 chest pain</span> - the red-flag rule fires
+                over SMS exactly as it does at the kiosk.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="card" style="margin-bottom:18px">
+          <h2>What never degrades</h2>
+          <p class="sub">Identical at every tier, including zero-silicon.</p>
+          <div id="invariant"></div>
+        </div>
+        <div class="card" style="margin-bottom:18px">
+          <h2>What you give up at Tier 0</h2>
+          <div id="losses"></div>
+        </div>
+        <div class="card">
+          <h2>Reuse, don't buy</h2>
+          <p class="sub" style="line-height:1.65">A retired Android phone already contains an NFC
+            radio, a camera, a screen and a CPU. Hospitals and staff have drawers full of them.
+            In a shortage the winning move is consuming <b>existing</b> silicon rather than
+            competing for new wafers.</p>
+          <p class="sub" style="line-height:1.65">Our model is scikit-learn, not an LLM. It trains
+            and runs on a Raspberry Pi - <b>no GPU, no accelerator, no datacentre</b>, which is the
+            single most chip-scarce category on earth.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script>
+    document.getElementById('nav').innerHTML = topbar('resilience.html');
+    let tiers = [], current = 2;
+
+    async function boot() {
+      const meta = await API.get('/api/meta');
+      tiers = meta.tiers;
+      const cards = await API.get('/api/nfc/cards');
+      document.getElementById('qruid').innerHTML = cards.cards
+        .map(c => `<option value="${c.uid}">${esc(c.name)} - ${c.uid}</option>`).join('');
+      document.getElementById('qruid').addEventListener('change', drawCard);
+      drawCard();
+      renderTiers();
+    }
+
+    async function drawCard() {
+      const uid = document.getElementById('qruid').value;
+      const card = (await API.get('/api/nfc/cards')).cards.find(c => c.uid === uid);
+      document.getElementById('qrbox').innerHTML =
+        `<img src="/api/id/qr/${encodeURIComponent(uid)}" alt="QR ${uid}" style="width:130px;height:130px">`;
+      document.getElementById('cardname').textContent = card ? card.name + `  (${card.age}y ${card.sex})` : '';
+      document.getElementById('carduid').textContent = uid;
+    }
+
+    function renderTiers() {
+      document.getElementById('tiers').innerHTML = tiers.map(t => `
+        <div class="card" style="cursor:pointer;${t.level === current ? 'border-color:var(--accent);box-shadow:0 0 0 2px rgba(56,189,248,.25)' : ''}"
+             onclick="setTier(${t.level})">
+          <div style="display:flex;align-items:baseline;gap:8px">
+            <h2 style="margin:0">Tier ${t.level}</h2>
+            <span class="pill ${t.level === 0 ? 'ok' : t.level === 1 ? 'warn' : 'u3'}">${esc(t.name)}</span>
+          </div>
+          <p class="sub" style="margin:6px 0 12px">${esc(t.subtitle)}</p>
+          <div class="grid" style="grid-template-columns:1fr 1fr;gap:8px">
+            <div class="stat" style="padding:8px"><div class="big" style="font-size:24px">${t.new_chips}</div>
+              <div class="lbl">new chips</div></div>
+            <div class="stat" style="padding:8px"><div class="big" style="font-size:24px">${t.hardware_inr.toLocaleString('en-IN')}</div>
+              <div class="lbl">Rs hardware</div></div>
+          </div>
+          <div class="qmeta" style="margin-top:10px">
+            Rs ${t.per_patient_inr}/card &middot; ${t.zones.length} tap points<br>
+            <b style="color:${t.annual_consumables_inr > 1e6 ? 'var(--danger)' : 'var(--ok)'}">Rs
+            ${t.annual_consumables_inr.toLocaleString('en-IN')}/yr</b> in cards
+            <span title="1,000 OPD/day, 300 days, 3 visits per patient per year, 10% replacement">
+            for ${t.cards_issued_per_year.toLocaleString('en-IN')} cards</span>
+          </div>
+          <div style="margin-top:10px">${t.channels.map(c => `<span class="tag" style="display:inline-block;margin:2px 2px 0 0">${esc(c)}</span>`).join('')}</div>
+        </div>`).join('');
+    }
+
+    async function setTier(level) {
+      current = level;
+      await API.post('/api/config/tier', { level });
+      renderTiers();
+      const t = tiers.find(x => x.level === level);
+      toast(`Tier ${level} - ${t.name}: ${t.new_chips} new semiconductors`, level === 0 ? 'ok' : 'info');
+    }
+
+    async function scanQR() {
+      const uid = document.getElementById('qruid').value;
+      try {
+        await API.post('/api/id/scan', { uid, zone: 'KIOSK' });
+        toast(`QR scanned at kiosk - no semiconductor involved`, 'ok');
+      } catch (e) { toast(String(e.message), 'err'); }
+    }
+
+    async function sendSms() {
+      const box = document.getElementById('smstext');
+      const text = box.value.trim();
+      if (!text) return;
+      box.value = '';
+      try {
+        const res = await API.post('/api/sms', { text, from: '+919876543210' });
+        addSms(text, 'out');
+        addSms(res.reply, 'in', res.ok);
+      } catch (e) { toast(String(e.message), 'err'); }
+    }
+
+    function addSms(text, dir, ok = true) {
+      const el = document.createElement('div');
+      el.style.cssText = dir === 'out'
+        ? 'align-self:flex-end;background:var(--accent);color:#04121f;padding:8px 11px;border-radius:12px 12px 3px 12px;max-width:88%'
+        : `align-self:flex-start;background:${ok ? 'var(--panel-2)' : 'rgba(248,113,113,.18)'};padding:8px 11px;border-radius:12px 12px 12px 3px;max-width:92%`;
+      el.textContent = text;
+      document.getElementById('smsthread').appendChild(el);
+      el.scrollIntoView({ block: 'nearest' });
+    }
+
+    liveQueue((snap) => {
+      current = snap.silicon.level;
+      document.getElementById('invariant').innerHTML = snap.silicon.invariant
+        .map(i => `<div class="tapitem" style="border-left-color:var(--ok)"><span>&#10003;</span><div>${esc(i)}</div></div>`).join('');
+      const t0 = tiers.find(x => x.level === 0);
+      document.getElementById('losses').innerHTML = (t0 ? t0.losses : [])
+        .map(i => `<div class="tapitem" style="border-left-color:var(--warn)"><span>&#8722;</span><div>${esc(i)}</div></div>`).join('');
+      if (tiers.length) renderTiers();
+    });
+
+    boot();
+  </script>
+</body>
+</html>

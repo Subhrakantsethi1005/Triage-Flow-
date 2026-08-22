@@ -84,7 +84,7 @@
       DOCTOR: '&#129658;', PHARMACY: '&#128138;', LAB: '&#129514;', EXIT: '&#128682;',
     };
 
-    let cards = [], zones = {}, held = null, snapshot = null;
+    let cards = [], zones = {}, held = null, snapshot = null, activeZones = null;
 
     async function boot() {
       const meta = await API.get('/api/meta');
@@ -129,12 +129,18 @@
     }
 
     function renderReaders() {
-      document.getElementById('readers').innerHTML = Object.entries(zones).map(([id, label]) =>
-        `<div class="reader" id="z-${id}" onclick="tapAt('${id}')">
+      document.getElementById('readers').innerHTML = Object.entries(zones).map(([id, label]) => {
+        // A reader only exists if the hospital's silicon budget paid for it.
+        const live = !activeZones || (id in activeZones);
+        return `<div class="reader ${live ? '' : 'offline'}" id="z-${id}"
+             ${live ? `onclick="tapAt('${id}')"` : ''}
+             style="${live ? '' : 'opacity:.32;cursor:not-allowed'}">
           <div class="icon">${ZONE_ICONS[id] || '&#128225;'}</div>
           <div class="zname">${esc(label)}</div>
           <div class="zid mono">${esc(id)}</div>
-        </div>`).join('');
+          ${live ? '' : '<div class="qmeta" style="margin-top:5px">no chip</div>'}
+        </div>`;
+      }).join('');
     }
 
     function hold(uid) {
@@ -220,6 +226,9 @@
 
     liveQueue((snap) => {
       snapshot = snap;
+      const before = activeZones ? Object.keys(activeZones).join() : null;
+      activeZones = snap.active_zones;
+      if (before !== Object.keys(activeZones).join()) renderReaders();
       document.getElementById('taps').innerHTML = snap.taps.length
         ? snap.taps.map(t => `<div class="tapitem">
             <span>&#128225;</span>

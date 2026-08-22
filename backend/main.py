@@ -8,13 +8,14 @@ import contextlib
 from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .engine.predict import model_status
-from .engine.taxonomy import COMPLAINTS, DEPARTMENTS
+from .engine import silicon
+from .engine.taxonomy import BY_CODE, COMPLAINTS, DEPARTMENTS
 from .seed import seed_cards, seed_queue
-from .store import ZONES, store
+from .store import ZONES, now_utc, store
 
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
 
@@ -98,6 +99,7 @@ def meta() -> dict:
         ],
         "departments": DEPARTMENTS,
         "zones": ZONES,
+        "tiers": [silicon.budget(i) for i in (0, 1, 2)],
         "models": model_status(),
     }
 
@@ -266,6 +268,123 @@ async def toggle_nfc(data: dict = Body(...)) -> dict:
 @app.get("/api/nfc/stale")
 def stale() -> dict:
     return {"stale": [v.payload() for v in store.stale_patients()]}
+
+
+# --------------------------------------------------------------------------
+# Semiconductor-shortage layer: chipless identity channels
+# --------------------------------------------------------------------------
+@app.get("/api/id/qr/{uid}")
+def qr_svg(uid: str):
+    """A printed QR code is a chipless RFID tag. Same UID, zero semiconductors.
+
+    Rendered as SVG so it costs nothing to generate and prints at any size on
+    the paper OPD card the hospital already issues.
+    """
+    import io
+    import qrcode
+    import qrcode.image.svg
+
+    img = qrcode.make(uid.strip().upper(), image_factory=qrcode.image.svg.SvgPathImage,
+                      box_size=10, border=2)
+    buf = io.BytesIO()
+    img.save(buf)
+    return Response(content=buf.getvalue(), media_type="image/svg+xml")
+
+
+@app.post("/api/id/scan")
+async def scan_code(data: dict = Body(...)):
+    """Camera scanned a printed QR, or a clerk typed the ID. Identical to a tap."""
+    uid = (data.get("uid") or "").strip().upper()
+    zone = data.get("zone", "KIOSK")
+    if not store.get_card(uid):
+        raise HTTPException(404, f"unknown ID {uid}")
+    event = store.record_tap(uid, zone, note=data.get("note", "Scanned printed QR"))
+    await hub.broadcast()
+    return {"event": event}
+
+
+SMS_HELP = "Send: OPD-1001 FEVER   (your card number, then your complaint)"
+
+
+@app.post("/api/sms")
+async def sms_checkin(data: dict = Body(...)):
+    """Check in from a feature phone over 2G. No kiosk, no reader, no smartphone.
+
+    Reaches exactly the rural patients the vulnerability scoring already
+    prioritises - and needs no semiconductors beyond the phone they own.
+    """
+    text = (data.get("text") or "").strip()
+    sender = data.get("from", "+91XXXXXXXXXX")
+    parts = text.replace(",", " ").split()
+
+    def reply(msg: str, ok: bool = True) -> dict:
+        entry = {"from": sender, "text": text, "reply": msg, "ok": ok,
+                 "at": now_utc().isoformat()}
+        store.sms_log.insert(0, entry)
+        del store.sms_log[40:]
+        return entry
+
+    if len(parts) < 2:
+        out = reply(SMS_HELP, ok=False)
+        await hub.broadcast()
+        return out
+
+    uid = parts[0].upper()
+    card = store.get_card(uid)
+    if not card:
+        out = reply(f"ID {uid} not recognised. {SMS_HELP}", ok=False)
+        await hub.broadcast()
+        return out
+
+    # Match the complaint by keyword against the taxonomy.
+    words = " ".join(parts[1:]).lower()
+    code = None
+    for c in COMPLAINTS:
+        if c.code.replace("_", " ") in words or c.label.lower() in words:
+            code = c.code
+            break
+    if code is None:
+        for c in COMPLAINTS:
+            if any(w in c.label.lower() for w in words.split()):
+                code = c.code
+                break
+    if code is None:
+        out = reply(f"Could not read complaint '{words}'. Reply with one word, e.g. FEVER.", ok=False)
+        await hub.broadcast()
+        return out
+
+    existing = store.active_visit_for_card(uid)
+    if existing:
+        snap = store.snapshot()
+        row = next((r for r in snap["queue"] if r["id"] == existing.id), None)
+        msg = (f"Already booked. Token {existing.token}, position {row['position']}, "
+               f"about {row['wait_minutes']} min.") if row else f"Already booked: {existing.token}."
+        out = reply(msg)
+        await hub.broadcast()
+        return out
+
+    visit = store.check_in({
+        "name": card.name, "age": card.age, "sex": card.sex,
+        "is_pregnant": card.is_pregnant, "has_disability": card.has_disability,
+        "distance_km": card.distance_km, "card_uid": uid,
+        "visit_type": "followup" if card.visit_count > 0 else "new",
+        "complaint_code": code, "checkin_mode": "sms",
+    })
+    snap = store.snapshot()
+    row = next((r for r in snap["queue"] if r["id"] == visit.id), None)
+    msg = (f"Booked. Token {visit.token}, {visit.urgency_label}. Position {row['position']}, "
+           f"about {row['wait_minutes']} min. Reach the OPD 15 min before.") if row         else f"Booked. Token {visit.token}."
+    out = reply(msg)
+    await hub.broadcast()
+    return out
+
+
+@app.post("/api/config/tier")
+async def set_tier(data: dict = Body(...)) -> dict:
+    """Switch the hospital's silicon budget live."""
+    store.tier = max(0, min(2, int(data.get("level", 2))))
+    await hub.broadcast()
+    return silicon.budget(store.tier)
 
 
 # --------------------------------------------------------------------------

@@ -48,6 +48,7 @@ const NAV = [
   ['kiosk.html', 'Kiosk'],
   ['dashboard.html', 'Staff Dashboard'],
   ['nfc.html', 'NFC / RFID'],
+  ['resilience.html', 'Silicon Budget'],
   ['compare.html', 'Before / After'],
 ];
 
