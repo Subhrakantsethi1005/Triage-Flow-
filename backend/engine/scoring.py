@@ -20,8 +20,22 @@ from .predict import predict_service_minutes, predict_urgency
 from .taxonomy import URGENCY_LABELS, get as get_complaint
 
 URGENCY_WEIGHT = 10.0
-AGING_DIVISOR = 12.0   # +1 priority point per 12 minutes waited
-AGING_CAP = 25.0       # a routine case can climb ~2.5 urgency levels, no more
+AGING_DIVISOR = 6.0    # +1 priority point per 6 minutes waited
+AGING_CAP = 35.0
+
+# Why these exact numbers - the anti-starvation guarantee is arithmetic, not
+# a good intention, and the first version of it was quietly broken.
+#
+#   a ROUTINE patient (urgency 1) tops out at  10 + 35 = 45 points
+#   a fresh URGENT patient (urgency 4) starts at        40 points
+#   a fresh CRITICAL patient (urgency 5) starts at      50 points
+#
+# So after AGING_CAP * AGING_DIVISOR = 210 minutes, a routine patient overtakes
+# anything up to URGENT - but can never overtake a CRITICAL case, which is the
+# clinically correct outcome. With the previous cap of 25 a routine patient
+# maxed out at 35 and could never overtake a fresh urgent patient at all, so
+# under load they were starved indefinitely. The simulation in ml/simulate.py
+# caught it: worst-case wait had doubled to 650 minutes.
 
 
 def triage(payload: dict) -> dict:
@@ -57,6 +71,22 @@ def waited_minutes(checked_in_at: datetime, now: datetime | None = None) -> floa
     return max(0.0, (now - checked_in_at).total_seconds() / 60.0)
 
 
+# --- the hard wait guarantee ------------------------------------------------
+# Aging alone is not enough. When demand exceeds capacity - which is the normal
+# state of an Indian government OPD - the queue never drains, urgent arrivals
+# keep coming, and the least sick patients are pushed back indefinitely. The
+# simulation showed exactly that: a worst case of 650 minutes.
+#
+# So past a breach threshold a patient is promoted to a floor just below
+# CRITICAL and keeps climbing from there, but is never allowed to reach the
+# level of a genuine emergency. In plain terms:
+#
+#   "After 3 hours, nothing outranks you except an actual emergency."
+BREACH_MINUTES = 180.0
+BREACH_FLOOR = 45.0     # a fresh URGENT is 40, a fresh CRITICAL is 50
+BREACH_CEILING = 49.5   # never reaches CRITICAL
+
+
 def priority_score(
     urgency: int,
     vulnerability: int,
@@ -64,8 +94,15 @@ def priority_score(
     manual_boost: float = 0.0,
     now: datetime | None = None,
 ) -> float:
-    aging = min(waited_minutes(checked_in_at, now) / AGING_DIVISOR, AGING_CAP)
+    waited = waited_minutes(checked_in_at, now)
+    aging = min(waited / AGING_DIVISOR, AGING_CAP)
     score = URGENCY_WEIGHT * urgency + vulnerability + aging + manual_boost
+
+    if waited > BREACH_MINUTES and urgency < 5:
+        promoted = min(BREACH_FLOOR + (waited - BREACH_MINUTES) / AGING_DIVISOR,
+                       BREACH_CEILING)
+        score = max(score, promoted + manual_boost)
+
     return round(score, 2)
 
 

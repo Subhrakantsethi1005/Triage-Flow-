@@ -1,0 +1,110 @@
+{
+  "fcfs": {
+    "policy": "fcfs",
+    "seen": 262,
+    "mean_wait": 187.1566793893129,
+    "median_wait": 220.47500000000014,
+    "p90_wait": 300.79999999999995,
+    "max_wait": 317.6166666666667,
+    "urgent_mean_wait": 193.84528985507237,
+    "urgent_max_wait": 315.58333333333314,
+    "routine_mean_wait": 187.48292682926822,
+    "doctor_minutes_wasted": 114.0,
+    "closing_time": 1212.05
+  },
+  "priority": {
+    "policy": "priority",
+    "seen": 262,
+    "mean_wait": 255.69561068702288,
+    "median_wait": 201.03333333333325,
+    "p90_wait": 450.5166666666664,
+    "max_wait": 660.0500000000001,
+    "urgent_mean_wait": 47.33115942028985,
+    "urgent_max_wait": 116.83333333333337,
+    "routine_mean_wait": 352.9221544715447,
+    "doctor_minutes_wasted": 114.0,
+    "closing_time": 1201.7000000000003
+  },
+  "presence": {
+    "policy": "presence",
+    "seen": 262,
+    "mean_wait": 238.81577608142493,
+    "median_wait": 193.33333333333326,
+    "p90_wait": 417.48333333333346,
+    "max_wait": 631.1666666666664,
+    "urgent_mean_wait": 48.2641304347826,
+    "urgent_max_wait": 117.61666666666667,
+    "routine_mean_wait": 327.29085365853655,
+    "doctor_minutes_wasted": 0.0,
+    "closing_time": 1172.5666666666668
+  },
+  "load_sweep": [
+    {
+      "patients": 120,
+      "load_pct": 56.953125,
+      "fcfs_mean": 88.37083333333334,
+      "ours_mean": 115.19629629629632,
+      "fcfs_urgent": 94.92450980392158,
+      "ours_urgent": 13.201960784313723,
+      "fcfs_max": 181.73333333333312,
+      "ours_max": 229.3666666666668,
+      "urgent_gain": 86.09214752693059,
+      "mean_gain": -30.355561842194902
+    },
+    {
+      "patients": 160,
+      "load_pct": 79.53645833333333,
+      "fcfs_mean": 122.02436781609192,
+      "ours_mean": 164.7209195402299,
+      "fcfs_urgent": 130.3597222222222,
+      "ours_urgent": 18.96597222222222,
+      "fcfs_max": 255.01666666666642,
+      "ours_max": 356.81666666666683,
+      "urgent_gain": 85.45104891379623,
+      "mean_gain": -34.99018473792688
+    },
+    {
+      "patients": 200,
+      "load_pct": 101.609375,
+      "fcfs_mean": 151.6349250936329,
+      "ours_mean": 206.24915730337077,
+      "fcfs_urgent": 167.32083333333327,
+      "ours_urgent": 35.178125000000016,
+      "fcfs_max": 304.1,
+      "ours_max": 454.76666666666654,
+      "urgent_gain": 78.97564559105508,
+      "mean_gain": -36.016921679497116
+    },
+    {
+      "patients": 240,
+      "load_pct": 118.71354166666669,
+      "fcfs_mean": 175.2977777777777,
+      "ours_mean": 232.7849206349206,
+      "fcfs_urgent": 185.46081081081073,
+      "ours_urgent": 40.81351351351352,
+      "fcfs_max": 317.6166666666667,
+      "ours_max": 531.3666666666667,
+      "urgent_gain": 77.99345676583526,
+      "mean_gain": -32.79399407448192
+    },
+    {
+      "patients": 300,
+      "load_pct": 143.47395833333334,
+      "fcfs_mean": 187.1566793893129,
+      "ours_mean": 238.81577608142493,
+      "fcfs_urgent": 193.84528985507237,
+      "ours_urgent": 48.2641304347826,
+      "fcfs_max": 317.6166666666667,
+      "ours_max": 631.1666666666664,
+      "urgent_gain": 75.10172650010372,
+      "mean_gain": -27.602058799437053
+    }
+  ],
+  "doctors": 4,
+  "patients": 300,
+  "headline": {
+    "urgent_wait_reduction_pct": 75.10172650010372,
+    "overall_wait_reduction_pct": -27.602058799437053,
+    "doctor_minutes_recovered": 114.0
+  }
+}

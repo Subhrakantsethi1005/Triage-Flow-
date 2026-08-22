@@ -1,0 +1,16 @@
+{
+  "urgency": {
+    "accuracy": 0.85,
+    "critical_recall": 0.904,
+    "under_triaged": 24,
+    "over_triaged": 17,
+    "n_train": 4500,
+    "n_test": 1500
+  },
+  "service_time": {
+    "mae_minutes": 2.9821862884590975,
+    "naive_mae_minutes": 5.302211229629629,
+    "improvement": 0.4375579999917487
+  },
+  "rows": 6000
+}
