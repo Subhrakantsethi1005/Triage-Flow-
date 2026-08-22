@@ -32,8 +32,11 @@ No internet needed. No CDN, no external API, no build step.
 |---|---|
 | `/` | Overview, live stats, demo script |
 | `/kiosk.html` | Patient check-in — card tap or manual form |
+| `/doctor.html` | Consultation: record, diagnosis, test orders, prescription |
+| `/station.html` | Lab / X-ray / ultrasound / ECG / MRI / pharmacy desk |
 | `/dashboard.html` | Staff queue, live, with override controls |
 | `/nfc.html` | Virtual NFC/RFID reader network |
+| `/resilience.html` | Silicon budget — surviving a chip shortage |
 | `/compare.html` | Before/after the NFC challenge |
 
 ---
@@ -119,11 +122,11 @@ a two-hour visit takes six.
 | Priority at the station | First come first served | Inherits the triage urgency from the front door |
 | Result goes back | Patient carries paper back | Appears on the doctor screen |
 
- is the consultation screen: the patient record is already filled in from
+`/doctor.html` is the consultation screen: the patient record is already filled in from
 the card, the doctor adds a diagnosis, ticks investigations, and builds a prescription
 by clicking rather than writing.
 
- is the screen at the X-ray desk, the lab counter and the pharmacy. Tap a
+`/station.html` is the screen at the X-ray desk, the lab counter and the pharmacy. Tap a
 card and the order appears. Nothing is typed.
 
 **A critical patient does not queue normally for an X-ray either** - station queues are
