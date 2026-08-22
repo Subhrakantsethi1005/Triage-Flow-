@@ -319,6 +319,35 @@ async def create_order(data: dict = Body(...)) -> dict:
     return {"orders": made}
 
 
+@app.post("/api/cards/issue-test")
+async def issue_test_card(data: dict = Body(...)) -> dict:
+    """Doctor hands a reusable card to a patient who needs tests."""
+    from dataclasses import asdict as _asdict
+    card = store.issue_test_card(int(data.get("visit_id", 0)))
+    if not card:
+        raise HTTPException(409, "no free test cards in the pool")
+    await hub.broadcast()
+    return {"card": _asdict(card), "pool": store.pool_stats()}
+
+
+@app.post("/api/cards/return")
+async def return_test_card(data: dict = Body(...)) -> dict:
+    card = store.return_test_card((data.get("uid") or "").strip().upper())
+    if not card:
+        raise HTTPException(404, "not a test card")
+    await hub.broadcast()
+    return {"ok": True, "pool": store.pool_stats()}
+
+
+@app.get("/api/cards/pool")
+def card_pool() -> dict:
+    from dataclasses import asdict as _asdict
+    return {
+        "pool": store.pool_stats(),
+        "cards": [_asdict(c) for c in store.cards.values() if c.kind == "TEST_CARD"],
+    }
+
+
 @app.get("/api/station/{station}")
 def station_queue(station: str) -> dict:
     station = station.upper()
@@ -340,20 +369,28 @@ async def station_tap(station: str, data: dict = Body(...)) -> dict:
     """
     station = station.upper()
     uid = (data.get("uid") or "").strip().upper()
-    card = store.get_card(uid)
-    if not card:
-        raise HTTPException(404, f"unknown card {uid}")
 
-    visit = store.active_visit_for_card(uid)
-    store.record_tap(uid, station if station in ("LAB", "PHARMACY") else "WAITING",
-                     note=f"Arrived at {catalogue.STATIONS.get(station, station)}")
+    # Card, paper token or app QR - all the same to this endpoint.
+    visit = store.resolve_identity(uid)
+    card = store.get_card(uid)
+    if not visit and not card:
+        raise HTTPException(404, f"unknown identifier {uid}")
+
+    if card:
+        store.record_tap(uid, station if station in ("LAB", "PHARMACY") else "WAITING",
+                         note=f"Arrived at {catalogue.STATIONS.get(station, station)}")
     orders = store.order_by_card(uid, station)
+    held = store.get_card(visit.card_uid) if (visit and visit.card_uid) else None
     await hub.broadcast()
     return {
-        "card_name": card.name,
+        "card_name": visit.name if visit else (card.name if card else uid),
         "visit": visit.payload() if visit else None,
         "orders": orders,
         "has_order": bool(orders),
+        "identified_by": "card" if card and card.kind == "TEST_CARD" else
+                         ("card" if card else "app QR / paper token"),
+        "holds_test_card": held.uid if (held and held.kind == "TEST_CARD") else None,
+        "pending_after": store.pending_orders_count(visit.id) if visit else 0,
     }
 
 

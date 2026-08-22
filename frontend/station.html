@@ -26,8 +26,9 @@
       <div>
         <div class="card" style="margin-bottom:18px">
           <h2>Tap patient card</h2>
-          <p class="sub">Card, wristband, printed QR or typed ID - all identical to this screen.</p>
-          <input id="uid" class="mono" placeholder="OPD-1001" autocomplete="off" autofocus
+          <p class="sub">Test card, app QR, paper token or typed ID - this screen cannot tell
+            the difference, and does not need to.</p>
+          <input id="uid" class="mono" placeholder="TC-001  or  A-007" autocomplete="off" autofocus
                  onkeydown="if(event.key==='Enter')tap()">
           <div class="btnrow">
             <button class="nfc" onclick="tap()">&#128225; Read card</button>
@@ -37,6 +38,7 @@
       </div>
 
       <div class="card">
+        <div id="poolbar" style="margin-bottom:14px"></div>
         <h2 id="qtitle">Queue</h2>
         <p class="sub">Ordered by the patient's triage priority, not arrival - a critical patient
           does not queue normally for an X-ray either.</p>
@@ -55,7 +57,16 @@
       document.getElementById('stationpick').innerHTML = Object.entries(cat.stations)
         .map(([code, label]) => `<button id="s-${code}" onclick="pick('${code}')">${esc(label)}</button>`).join('');
       pick('XRAY');
-      liveQueue(() => loadQueue());
+      liveQueue((snap) => {
+        loadQueue();
+        const pool = snap.card_pool;
+        if (pool) document.getElementById('poolbar').innerHTML = `
+          <div class="tapitem" style="border-left-color:var(--nfc);margin:0">
+            <div><b>Test card pool</b>
+              <div class="qmeta">${pool.free} free of ${pool.total} &middot;
+                reused ${pool.total_reuses} times today</div></div>
+            <span class="t">${pool.issued} out</span></div>`;
+      });
     }
 
     function pick(code) {
@@ -114,7 +125,8 @@
             &middot; ${esc(v.token)} &middot; <span class="pill u${v.urgency}">${v.urgency_label}</span>
             <div class="qmeta">${esc(v.complaint_label)}
               ${(v.red_flags || []).length ? '&middot; ' + v.red_flags.map(esc).join(', ') : ''}</div>
-            <div class="qmeta" style="margin-top:4px">Zero details typed. Everything below came from the card.</div>
+            <div class="qmeta" style="margin-top:4px">Identified by <b>${esc(res.identified_by)}</b>.
+              Zero details typed at this desk.</div>
           </div>
         </div>
         ${res.orders.map(o => `
@@ -133,7 +145,22 @@
                 <button class="sm ok" onclick="done(${o.id})">Mark complete</button>
               </div>
             </div>
-          </div>`).join('')}`;
+          </div>`).join('')}
+        ${res.pending_after <= 1 && res.holds_test_card ? `
+          <div class="banner nfc">
+            <div><b>Last test for this patient.</b>
+              <div class="qmeta">Collect card ${esc(res.holds_test_card)} and drop it in the pool box -
+                it goes straight to the next patient.</div></div>
+            <button class="sm ok" style="margin-left:auto"
+                    onclick="returnCard('${res.holds_test_card}')">Card collected</button>
+          </div>` : ''}`;
+    }
+
+    async function returnCard(uid) {
+      await API.post('/api/cards/return', { uid });
+      toast(`Card ${uid} back in the pool`, 'ok');
+      document.getElementById('result').innerHTML = '';
+      loadQueue();
     }
 
     async function start(id) { await API.post(`/api/orders/${id}/start`); toast('Started', 'ok'); tap(); }

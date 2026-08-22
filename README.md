@@ -107,6 +107,31 @@ Tap zones: `KIOSK`, `TRIAGE`, `WAITING`, `DOCTOR`, `PHARMACY`, `LAB`, `EXIT`.
 
 ---
 
+## The card is issued by the DOCTOR, and it comes back
+
+The card is not handed out at registration and it is not the patient to keep.
+It is a hospital asset, like the token discs and film jackets that already circulate.
+
+1. Doctor decides tests are needed and raises the order digitally
+2. Doctor issues a card from the pool - it now carries that order
+3. Patient walks to the lab or X-ray desk and taps. Already registered, already in order
+4. The last station takes the card back. It goes straight to the next patient
+
+Only test referrals get a card - roughly a quarter of OPD - and each card is reused
+all day, every day, for years.
+
+| | Card per patient | Doctor-issued pool |
+|---|---|---|
+| Cards needed | 110,000 / year | ~40 in circulation, forever |
+| Annual cost | Rs 27,50,000 | Rs 1,000 one-time |
+
+**No chips available?** The doctor sends the same order to the patient app instead,
+which shows it as a QR. The station cannot tell the difference - 
+in  accepts a card UID, a paper token or an app QR and returns the same
+patient. That is the whole semiconductor answer in one function.
+
+---
+
 ## The card carries the patient through the whole hospital
 
 The strongest reason the card exists. Today one OPD visit is not one queue, it is four

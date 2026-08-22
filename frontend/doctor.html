@@ -128,7 +128,18 @@
         </div>
 
         <h2 style="font-size:13px;margin-top:20px">Orders raised this visit</h2>
-        <div id="orders"></div>`;
+        <div id="orders"></div>
+
+        <div id="passbox" class="hidden" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line)">
+          <h2 style="font-size:13px">Give the patient a way to carry this order</h2>
+          <p class="sub">The card is not theirs to keep - it is a hospital asset. The last station
+            takes it back and it goes straight to the next patient.</p>
+          <div class="btnrow" style="margin-top:0">
+            <button class="nfc" onclick="issueCard()">Issue test card</button>
+            <button class="primary" onclick="showPass()">Send to patient app (QR)</button>
+          </div>
+          <div id="pass" style="margin-top:14px"></div>
+        </div>`;
 
       renderTests();
       renderMeds();
@@ -199,7 +210,8 @@
       if (!codes.length) return toast('Tick at least one test', 'err');
       await API.post('/api/orders', { visit_id: openId, test_codes: codes });
       document.querySelectorAll('.tchk:checked').forEach(c => (c.checked = false));
-      toast(`${codes.length} order(s) sent. Patient just taps their card at the station.`, 'ok');
+      toast(`${codes.length} order(s) sent to the stations.`, 'ok');
+      document.getElementById('passbox').classList.remove('hidden');
       refreshOrders();
     }
 
@@ -211,6 +223,40 @@
         seen_by: 'Dr. On Duty',
       });
       toast('Prescription saved to the patient record', 'ok');
+    }
+
+    async function issueCard() {
+      try {
+        const res = await API.post('/api/cards/issue-test', { visit_id: openId });
+        document.getElementById('pass').innerHTML = `
+          <div class="banner nfc">
+            <div><b style="font-size:16px">Hand card ${esc(res.card.uid)} to the patient.</b>
+              <div class="qmeta">Reused ${res.card.times_reused} times already.
+                Pool: ${res.pool.free} of ${res.pool.total} free.</div>
+              <div class="qmeta">They tap it at the station. The last station collects it back.</div>
+            </div></div>`;
+        toast(`Card ${res.card.uid} issued`, 'nfc');
+      } catch (e) {
+        document.getElementById('pass').innerHTML =
+          `<div class="banner crit"><div>No free cards in the pool right now -
+            send it to the patient app instead. Nothing is blocked.</div></div>`;
+      }
+    }
+
+    async function showPass() {
+      const rec = await API.get('/api/patient/' + openId);
+      const token = rec.visit.token;
+      document.getElementById('pass').innerHTML = `
+        <div class="banner info" style="align-items:flex-start">
+          <div style="background:#fff;padding:7px;border-radius:8px">
+            <img src="/api/id/qr/${encodeURIComponent(token)}" style="width:120px;height:120px" alt="QR">
+          </div>
+          <div><b>Sent to the patient app.</b>
+            <div class="qmeta">Their phone shows this QR as token <b>${esc(token)}</b>.
+              The station scans it and sees exactly what a card tap would show.</div>
+            <div class="qmeta" style="margin-top:6px">Zero semiconductors. Zero cards issued.</div>
+          </div></div>`;
+      toast('Digital pass sent to the patient app', 'ok');
     }
 
     boot();

@@ -53,9 +53,19 @@ QUEUE = [
 ]
 
 
+# The hospital owns a small pool of blank, reusable test cards. Not one per
+# patient - these circulate all day, every day, for years.
+TEST_CARD_POOL = 12
+
+
 def seed_cards(store) -> None:
     for row in CARDS:
         store.register_card(Card(**row))
+    for i in range(1, TEST_CARD_POOL + 1):
+        store.register_card(Card(
+            uid=f"TC-{i:03d}", name="(in pool)", age=0, sex="-",
+            kind="TEST_CARD", pool_status="free",
+        ))
 
 
 def seed_queue(store) -> None:
