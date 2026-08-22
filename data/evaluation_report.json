@@ -1,0 +1,12 @@
+{
+  "full": {
+    "accuracy": 0.85,
+    "macro_auc": 0.9349610034837077,
+    "critical_auc": 0.9860192
+  },
+  "ablation_no_complaint": {
+    "accuracy": 0.542,
+    "macro_auc": 0.7623997347530873,
+    "critical_auc": 0.8373056
+  }
+}
