@@ -83,6 +83,7 @@ def slim_for(full: dict, visit_id: int | None) -> dict:
         "token": me["token"],
         "position": me["position"],
         "wait_minutes": me["wait_minutes"],
+        "wait_max_minutes": me["wait_max_minutes"],
         "waited_minutes": me["waited_minutes"],
         "urgency": me["urgency"],
         "urgency_label": me["urgency_label"],

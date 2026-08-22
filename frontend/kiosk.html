@@ -192,7 +192,9 @@
         <div class="hero">
           <div class="token">TOKEN ${esc(me.token)}</div>
           <div class="pos">#${me.position}</div>
-          <div class="wait">about ${mins(me.wait_minutes)} to go</div>
+          <div class="wait">${(me.wait_max_minutes||0) > me.wait_minutes
+            ? me.wait_minutes + "&ndash;" + me.wait_max_minutes + " min"
+            : "about " + mins(me.wait_minutes)}</div>
           <div class="note">${esc(me.department)}${complaint ? ' &middot; ' + esc(complaint) : ''}
             &middot; <span class="pill u${me.urgency}">${me.urgency_label}</span></div>
           <div class="bar"><i style="width:${pct}%"></i></div>

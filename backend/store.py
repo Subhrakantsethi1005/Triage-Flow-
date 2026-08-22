@@ -353,6 +353,32 @@ class Store:
                 out.append(visit)
         return out
 
+    # -- observed inflow -----------------------------------------------
+    def inflow_stats(self, window_minutes: float = 90.0) -> dict:
+        """How fast urgent patients are actually walking in, measured from our
+        own check-ins rather than assumed. Feeds the upper end of the wait
+        estimate: the queue you can see is only half of what stands between a
+        routine patient and the doctor."""
+        now = now_utc()
+        recent, urgent = [], []
+        for v in self.visits.values():
+            try:
+                age = (now - datetime.fromisoformat(v.checked_in_at)).total_seconds() / 60
+            except Exception:
+                continue
+            if 0 <= age <= window_minutes:
+                recent.append(v)
+                if v.urgency >= 4:
+                    urgent.append(v)
+        hours = window_minutes / 60.0
+        return {
+            "urgent_per_hour": round(len(urgent) / hours, 2),
+            "mean_urgent_service": round(
+                sum(v.service_minutes for v in urgent) / len(urgent), 1) if urgent else 0.0,
+            "observed_window_min": window_minutes,
+            "sample": len(recent),
+        }
+
     # -- queue ---------------------------------------------------------
     def _score(self, visit: Visit, ts: datetime) -> float:
         base = priority_score(
@@ -387,7 +413,7 @@ class Store:
             rows.append(row)
 
         rows.sort(key=lambda r: (-r["priority"], r["checked_in_at"]))
-        etas = eta_engine.compute_etas(rows, self.doctors, ts)
+        etas = eta_engine.compute_etas(rows, self.doctors, ts, self.inflow_stats())
         for row in rows:
             row.update(etas[row["id"]])
         return rows
@@ -420,6 +446,7 @@ class Store:
             },
             "stations": self.station_summary(),
             "card_pool": self.pool_stats(),
+            "inflow": self.inflow_stats(),
             "budget": budget.projection(self.ledger),
             "messages": self.ledger.history[:10],
             "orders_open": len([o for o in self.orders.values() if o.status != "done"]),
@@ -683,6 +710,7 @@ class Store:
             "token": visit.token,
             "position": me["position"],
             "wait_minutes": me["wait_minutes"],
+            "wait_max_minutes": me["wait_max_minutes"],
             "waited_minutes": me["waited_minutes"],
             "urgency": visit.urgency,
             "urgency_label": visit.urgency_label,
@@ -696,7 +724,7 @@ class Store:
             "open_orders": [{"test": o["test_label"], "station": o["station"]}
                             for o in open_orders],
             "message": (f"Token {visit.token}: position {me['position']}, "
-                        f"about {me['wait_minutes']} minutes."),
+                        f"about {me['wait_minutes']}-{me['wait_max_minutes']} minutes."),
         })
         return base
 

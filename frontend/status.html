@@ -114,7 +114,12 @@
         <div class="hero" style="padding:20px 10px">
           <div class="token">TOKEN ${esc(st.token)}</div>
           <div class="pos">#${st.position}</div>
-          <div class="wait">about ${mins(st.wait_minutes)} to go</div>
+          <div class="wait">${st.wait_max_minutes > st.wait_minutes
+            ? st.wait_minutes + "&ndash;" + st.wait_max_minutes + " min"
+            : "about " + mins(st.wait_minutes)}</div>
+          <div class="note" style="margin-top:4px">${st.wait_max_minutes > st.wait_minutes
+            ? "A range, not a promise - urgent patients arriving will push this out."
+            : ""}</div>
           <div class="note">${st.ahead} ahead of you &middot; ${st.total_waiting} waiting in total
             &middot; ${esc(st.department)}</div>
         </div>
