@@ -33,7 +33,11 @@ function liveQueue(onSnapshot, opts) {
       ? `?role=patient&visit=${current.visit}` : '';
     ws = new WebSocket(`${proto}://${location.host}/ws${q}`);
     ws.onopen = () => { retry = 800; setDot(true); };
-    ws.onmessage = (e) => onSnapshot(JSON.parse(e.data));
+    ws.onmessage = (e) => {
+      const data = JSON.parse(e.data);
+      markFresh(data.version);
+      onSnapshot(data);
+    };
     ws.onclose = () => { setDot(false); setTimeout(open, retry); retry = Math.min(retry * 1.6, 8000); };
     ws.onerror = () => ws.close();
   }
@@ -45,16 +49,74 @@ function liveQueue(onSnapshot, opts) {
   };
 }
 
+// --- truth badge -----------------------------------------------------------
+// The rule: never show stale data as if it were current. If we have not heard
+// from the server recently, every screen must say so, plainly, without being
+// asked. A number with an unknown age is not information, it is a guess.
+const TRUTH = { lastMessageAt: 0, connected: false, version: null };
+
+const FRESH_MS = 6000;    // within one broadcast cycle plus slack
+const STALE_MS = 20000;   // beyond this we are openly unsure
+
+function markFresh(version) {
+  TRUTH.lastMessageAt = Date.now();
+  TRUTH.connected = true;
+  if (version !== undefined) TRUTH.version = version;
+  paintTruth();
+}
+
 function setDot(live) {
+  TRUTH.connected = live;
+  paintTruth();
+}
+
+function truthAge() {
+  return TRUTH.lastMessageAt ? Date.now() - TRUTH.lastMessageAt : Infinity;
+}
+
+function truthState() {
+  const age = truthAge();
+  // A CONFIRMED failure downgrades immediately. Waiting out a timeout before
+  // admitting we are disconnected would mean showing "LIVE" over data we
+  // already know we cannot vouch for.
+  if (!TRUTH.connected) return age > FRESH_MS ? 'offline' : 'stale';
+  if (age > STALE_MS) return 'stale';
+  if (age > FRESH_MS) return 'lagging';
+  return 'live';
+}
+
+function ago(ms) {
+  if (!isFinite(ms)) return 'never';
+  const s = Math.round(ms / 1000);
+  if (s < 60) return s + 's ago';
+  const m = Math.floor(s / 60);
+  return m + 'm ' + (s % 60) + 's ago';
+}
+
+function paintTruth() {
   const el = document.getElementById('livedot');
   if (!el) return;
-  el.textContent = live ? '● LIVE' : '● reconnecting';
-  el.style.color = live ? 'var(--ok)' : 'var(--warn)';
+  const state = truthState();
+  const age = truthAge();
+  const map = {
+    live:    ['● LIVE',    'var(--ok)',     ''],
+    lagging: ['● LIVE',    'var(--ok)',     ' · ' + ago(age)],
+    stale:   ['▲ STALE',   'var(--warn)',   ' · last known ' + ago(age)],
+    offline: ['✖ OFFLINE', 'var(--danger)', ' · showing data from ' + ago(age)],
+  };
+  const [label, colour, suffix] = map[state];
+  el.textContent = label + suffix;
+  el.style.color = colour;
+  el.title = TRUTH.version !== null ? 'server version ' + TRUTH.version : '';
+  document.body.classList.toggle('is-stale', state === 'stale' || state === 'offline');
 }
+
+setInterval(paintTruth, 1000);
 
 const NAV = [
   ['index.html', 'Home'],
   ['kiosk.html', 'Kiosk'],
+  ['status.html', 'Where am I?'],
   ['doctor.html', 'Doctor'],
   ['station.html', 'Stations'],
   ['dashboard.html', 'Staff'],

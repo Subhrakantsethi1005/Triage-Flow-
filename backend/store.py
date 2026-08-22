@@ -187,6 +187,9 @@ class Store:
         self.sms_log: list[dict] = []
         self._ids = itertools.count(1)
         self._tokens = itertools.count(1)
+        # Monotonic version. Every state change bumps it, so any screen can tell
+        # whether what it shows is the current truth or something older.
+        self.version: int = 0
 
     # -- lifecycle -----------------------------------------------------
     def reset(self) -> None:
@@ -196,6 +199,14 @@ class Store:
         self._order_ids = itertools.count(1)
         self._ids = itertools.count(1)
         self._tokens = itertools.count(1)
+        # Monotonic version. Every state change bumps it, so any screen can tell
+        # whether what it shows is the current truth or something older.
+        self.version: int = 0
+
+    def touch(self) -> int:
+        """Record that the world changed."""
+        self.version += 1
+        return self.version
 
     def active_zones(self) -> dict[str, str]:
         """Tap points that physically exist at the current silicon tier."""
@@ -280,6 +291,7 @@ class Store:
             present=True,
         )
         self.visits[vid] = visit
+        self.touch()
 
         if visit.card_uid:
             card = self.get_card(visit.card_uid)
@@ -307,6 +319,7 @@ class Store:
             "token": visit.token if visit else None,
         }
         self.tap_log.insert(0, event)
+        self.touch()
         del self.tap_log[200:]
 
         if visit:
@@ -413,6 +426,7 @@ class Store:
             "silicon": silicon.budget(self.tier),
             "active_zones": self.active_zones(),
             "sms_log": self.sms_log[:8],
+            "version": self.version,
             "server_time": now_utc().isoformat(),
         }
 
@@ -463,6 +477,7 @@ class Store:
         card.pool_status = "issued"
         card.assigned_visit_id = visit_id
         card.issued_at = now_utc().isoformat()
+        self.touch()
         card.name = visit.name
         card.age = visit.age
         card.sex = visit.sex
@@ -488,6 +503,7 @@ class Store:
         card.assigned_visit_id = None
         card.issued_at = None
         card.times_reused += 1
+        self.touch()
         card.name = "(in pool)"
         card.age = 0
         return card
@@ -521,6 +537,7 @@ class Store:
             ordered_at=now_utc().isoformat(), ordered_by=ordered_by, note=note,
         )
         self.orders[oid] = order
+        self.touch()
         visit.journey.append({"event": "ordered", "what": test.label,
                               "station": test.station, "at": order.ordered_at})
         return order
@@ -572,6 +589,7 @@ class Store:
             return None
         order.status = "in_progress"
         order.started_at = now_utc().isoformat()
+        self.touch()
         return order
 
     def complete_order(self, order_id: int, result: str = "") -> "Order | None":
@@ -581,6 +599,7 @@ class Store:
         order.status = "done"
         order.result = result
         order.completed_at = now_utc().isoformat()
+        self.touch()
         visit = self.visits.get(order.visit_id)
         if visit:
             visit.journey.append({"event": "completed", "what": order.test_label,
@@ -601,6 +620,7 @@ class Store:
             return None
         visit.prescription = meds
         visit.advice = advice
+        self.touch()
         visit.diagnosis = diagnosis or visit.diagnosis
         visit.seen_by = seen_by or visit.seen_by
         visit.journey.append({"event": "prescribed", "what": f"{len(meds)} medicine(s)",
@@ -619,6 +639,67 @@ class Store:
             }
         return out
 
+    # -- on-demand truth -----------------------------------------------
+    def status_for(self, code: str) -> dict:
+        """The honest answer to "where am I?", for ANY identifier.
+
+        Card UID, queue token or app QR all work. Every answer carries the
+        server version and the exact instant it was true, so a caller can always
+        tell whether what they are holding is current or stale. A system that
+        cannot say when it last knew something is not telling the truth.
+        """
+        now = now_utc()
+        code_u = (code or "").strip().upper()
+        visit = self.resolve_identity(code_u)
+        base = {"version": self.version, "as_of": now.isoformat(), "found": visit is not None}
+
+        if not visit:
+            done = next((v for v in self.visits.values()
+                         if v.card_uid == code_u or v.token.upper() == code_u), None)
+            if done:
+                base.update({"found": True, "state": done.status, "token": done.token,
+                             "name": done.name, "message": f"Visit {done.status}."})
+            else:
+                base["message"] = "No active visit for that ID today."
+            return base
+
+        if visit.status == "in_consult":
+            base.update({"state": "in_consult", "token": visit.token, "name": visit.name,
+                         "message": "It is your turn - please go to the consultation room."})
+            return base
+
+        rows = self.queue(now)
+        me = next((r for r in rows if r["id"] == visit.id), None)
+        if me is None:
+            base.update({"state": visit.status, "token": visit.token, "name": visit.name,
+                         "message": "Not currently in the waiting queue."})
+            return base
+
+        open_orders = [o for o in self.orders_for_visit(visit.id) if o["status"] != "done"]
+        base.update({
+            "state": "waiting",
+            "id": visit.id,
+            "name": visit.name,
+            "token": visit.token,
+            "position": me["position"],
+            "wait_minutes": me["wait_minutes"],
+            "waited_minutes": me["waited_minutes"],
+            "urgency": visit.urgency,
+            "urgency_label": visit.urgency_label,
+            "department": visit.department,
+            "present": visit.present,
+            "ahead": me["position"] - 1,
+            "total_waiting": len(rows),
+            # Why they are where they are - the state is explainable, not asserted.
+            "why": me["breakdown"],
+            "reasons": (visit.red_flags or []) + (visit.vulnerability_reasons or []),
+            "open_orders": [{"test": o["test_label"], "station": o["station"]}
+                            for o in open_orders],
+            "message": (f"Token {visit.token}: position {me['position']}, "
+                        f"about {me['wait_minutes']} minutes."),
+        })
+        return base
+
     # -- staff actions -------------------------------------------------
     def call_next(self) -> Visit | None:
         rows = self.queue()
@@ -629,6 +710,7 @@ class Store:
             visit.status = "in_consult"
             visit.called_at = now_utc().isoformat()
             visit.consult_started_at = visit.called_at
+            self.touch()
             return visit
         return None
 
@@ -638,6 +720,7 @@ class Store:
             return None
         visit.status = "completed"
         visit.completed_at = now_utc().isoformat()
+        self.touch()
         return visit
 
     def mark_no_show(self, visit_id: int) -> Visit | None:
@@ -645,6 +728,7 @@ class Store:
         if not visit:
             return None
         visit.status = "no_show"
+        self.touch()
         return visit
 
     def boost(self, visit_id: int, points: float, note: str = "") -> Visit | None:
@@ -652,12 +736,14 @@ class Store:
         if not visit:
             return None
         visit.manual_boost += points
+        self.touch()
         if note:
             visit.manual_note = note
         return visit
 
     def set_doctors(self, count: int) -> int:
         self.doctors = max(1, min(12, int(count)))
+        self.touch()
         return self.doctors
 
     def save(self) -> None:

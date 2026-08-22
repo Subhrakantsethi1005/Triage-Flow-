@@ -497,7 +497,8 @@ async def scan_code(data: dict = Body(...)):
     return {"event": event}
 
 
-SMS_HELP = "Send: OPD-1001 FEVER   (your card number, then your complaint)"
+SMS_HELP = ("Send: OPD-1001 FEVER  (card number, then complaint). "
+            "Or STATUS OPD-1001 to check your place any time.")
 
 
 @app.post("/api/sms")
@@ -517,6 +518,14 @@ async def sms_checkin(data: dict = Body(...)):
         store.sms_log.insert(0, entry)
         del store.sms_log[40:]
         return entry
+
+    # "STATUS <id>" - on-demand truth for a patient with no smartphone at all.
+    if parts and parts[0].upper() in ("STATUS", "STATU", "WHERE"):
+        code = parts[1] if len(parts) > 1 else ""
+        st = store.status_for(code)
+        out = reply(st["message"] + f"  (as of {st['as_of'][11:19]} UTC)", ok=st["found"])
+        await hub.broadcast()
+        return out
 
     if len(parts) < 2:
         out = reply(SMS_HELP, ok=False)
@@ -571,6 +580,17 @@ async def sms_checkin(data: dict = Body(...)):
     out = reply(msg)
     await hub.broadcast()
     return out
+
+
+@app.get("/api/status/{code}")
+def on_demand_status(code: str) -> dict:
+    """Any user, any channel, any moment: the true current state.
+
+    Deliberately a plain GET with no auth and no websocket, so it works from a
+    locked-down phone browser, a kiosk, a hall display or curl. If this endpoint
+    answers, the answer is current as of the timestamp it carries.
+    """
+    return store.status_for(code)
 
 
 @app.get("/api/budget")

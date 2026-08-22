@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Where am I? - AarogyaQ</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div id="nav"></div>
+  <div class="wrap" style="max-width:820px">
+
+    <div class="card" style="margin-bottom:18px">
+      <h2>Check your place - any time, any ID</h2>
+      <p class="sub">Card number, token, or the code from your app. No login, no app needed.
+        This page uses a plain request, not a live connection, so it works on any phone,
+        on a locked-down network, or from a kiosk.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <div style="flex:1;min-width:200px">
+          <label for="code">Your ID</label>
+          <input id="code" class="mono" placeholder="OPD-1001  or  A-002" autocomplete="off"
+                 autofocus onkeydown="if(event.key==='Enter')check()">
+        </div>
+        <button class="primary" onclick="check()">Check now</button>
+      </div>
+    </div>
+
+    <div id="answer"></div>
+
+    <div class="card" style="margin-top:18px">
+      <h2>What "true" means here</h2>
+      <p class="sub" style="line-height:1.7">
+        Every answer carries the exact instant it was true and the server version it came from.
+        If we cannot reach the server, this page says so and <b>refuses to show you an old number
+        as though it were current</b> - because a figure with an unknown age is not information.
+        <br><br>
+        The same answer is available on every channel: this page, the app, the kiosk, the hall
+        display, and by SMS - text <span class="mono">STATUS OPD-1001</span> from any phone,
+        including a feature phone with no internet.
+      </p>
+    </div>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script>
+    document.getElementById('nav').innerHTML = topbar('status.html');
+    let timer = null, lastCode = null;
+
+    async function check(code) {
+      code = code || document.getElementById('code').value.trim().toUpperCase();
+      if (!code) return;
+      lastCode = code;
+      const box = document.getElementById('answer');
+      try {
+        const t0 = Date.now();
+        const st = await API.get('/api/status/' + encodeURIComponent(code));
+        render(st, Date.now() - t0);
+        schedule();
+      } catch (e) {
+        // Cannot reach the server. Say so. Do NOT redraw the previous figures.
+        setDot(false);
+        box.innerHTML = `<div class="card">
+          <div class="banner crit" style="margin:0">
+            <div><b>Cannot reach the hospital system right now.</b>
+              <div class="qmeta">We are not showing you an old position, because we cannot
+                confirm it is still correct. Try again, or ask at the desk.</div>
+              <div class="qmeta" style="margin-top:6px">Last successful check:
+                ${lastGood ? new Date(lastGood).toLocaleTimeString() : 'none this session'}</div>
+            </div></div>
+          <div class="btnrow"><button class="primary" onclick="check('${esc(code)}')">Try again</button></div>
+        </div>`;
+      }
+    }
+
+    let lastGood = null;
+
+    function render(st, rtt) {
+      lastGood = Date.now();
+      // This page proves freshness by a successful request, not by a socket.
+      // The badge must reflect that, or it would be lying in the other direction.
+      markFresh(st.version);
+      const box = document.getElementById('answer');
+      const asOf = new Date(st.as_of).toLocaleTimeString();
+
+      if (!st.found) {
+        box.innerHTML = `<div class="card"><div class="banner info" style="margin:0">
+          <div><b>${esc(st.message)}</b>
+          <div class="qmeta">Checked at ${asOf} &middot; server version ${st.version}</div></div>
+        </div></div>`;
+        return;
+      }
+
+      if (st.state !== 'waiting') {
+        box.innerHTML = `<div class="card">
+          <div class="hero" style="padding:24px">
+            <div class="token">TOKEN ${esc(st.token || '')}</div>
+            <div class="wait" style="margin-top:10px">${esc(st.message)}</div>
+          </div>
+          <div class="truthline">Confirmed at <b>${asOf}</b> &middot; version ${st.version}
+            &middot; answered in ${rtt} ms</div>
+        </div>`;
+        return;
+      }
+
+      const w = st.why;
+      box.innerHTML = `<div class="card">
+        ${st.urgency >= 4 ? '<div class="banner crit">Priority case - you are being fast-tracked.</div>' : ''}
+        ${!st.present ? `<div class="banner warn" style="background:rgba(251,191,36,.14);
+            border:1px solid rgba(251,191,36,.45);color:#fde68a">
+            <div><b>We cannot see you in the hospital.</b>
+            <div class="qmeta">Your place is held, not lost. Tap your card at any reader
+              to rejoin at position ${st.position}.</div></div></div>` : ''}
+
+        <div class="hero" style="padding:20px 10px">
+          <div class="token">TOKEN ${esc(st.token)}</div>
+          <div class="pos">#${st.position}</div>
+          <div class="wait">about ${mins(st.wait_minutes)} to go</div>
+          <div class="note">${st.ahead} ahead of you &middot; ${st.total_waiting} waiting in total
+            &middot; ${esc(st.department)}</div>
+        </div>
+
+        <h2 style="font-size:13px;margin-top:6px">Why you are at position ${st.position}</h2>
+        <p class="sub">Your place is calculated, not assigned. Here is the arithmetic.</p>
+        <table class="cmp">
+          <tbody>
+            <tr><td>Clinical urgency (${esc(st.urgency_label)})</td><td class="after">+ ${w.urgency_points}</td></tr>
+            <tr><td>Your circumstances</td><td class="after">+ ${w.vulnerability_points}</td></tr>
+            <tr><td>Time already waited (${st.waited_minutes} min)</td><td class="after">+ ${w.waiting_points}</td></tr>
+            ${w.manual_points ? `<tr><td>Staff adjustment</td><td class="after">+ ${w.manual_points}</td></tr>` : ''}
+            <tr><td><b>Your priority score</b></td><td class="after"><b>${w.total}</b></td></tr>
+          </tbody>
+        </table>
+        ${(st.reasons || []).length ? `<div style="margin-top:10px">
+          ${st.reasons.map(r => `<span class="tag">${esc(r)}</span>`).join(' ')}</div>` : ''}
+        <p class="sub" style="margin-top:10px">Your score rises every minute you wait, so you always
+          move forward even if urgent patients arrive.</p>
+
+        ${(st.open_orders || []).length ? `
+          <h2 style="font-size:13px;margin-top:18px">Tests still to do</h2>
+          ${st.open_orders.map(o => `<div class="tapitem"><div><b>${esc(o.test)}</b>
+            <div class="qmeta">at ${esc(o.station)}</div></div></div>`).join('')}` : ''}
+
+        <div class="truthline">
+          <span>Confirmed at <b>${asOf}</b></span>
+          <span>&middot; server version <b>${st.version}</b></span>
+          <span>&middot; answered in <b>${rtt} ms</b></span>
+          <span id="freshness" style="margin-left:auto"></span>
+        </div>
+        <div class="btnrow" style="margin-top:10px">
+          <button class="sm primary" onclick="check('${esc(lastCode)}')">Check again now</button>
+        </div>
+      </div>`;
+      tick();
+    }
+
+    // Show the age of the answer, always. Never let it sit there looking current.
+    function tick() {
+      const el = document.getElementById('freshness');
+      if (!el || !lastGood) return;
+      const age = Math.round((Date.now() - lastGood) / 1000);
+      el.textContent = age < 2 ? 'just now' : `answer is ${age}s old`;
+      el.style.color = age > 30 ? 'var(--warn)' : 'var(--muted)';
+    }
+    setInterval(tick, 1000);
+
+    function schedule() {
+      clearTimeout(timer);
+      timer = setTimeout(() => check(lastCode), 10000);
+    }
+
+    // Deep link: /status.html?id=OPD-1001 - what a printed QR points at.
+    const qs = new URLSearchParams(location.search).get('id');
+    if (qs) { document.getElementById('code').value = qs; check(qs); }
+  </script>
+</body>
+</html>
