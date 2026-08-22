@@ -126,8 +126,8 @@ all day, every day, for years.
 | Annual cost | Rs 27,50,000 | Rs 1,000 one-time |
 
 **No chips available?** The doctor sends the same order to the patient app instead,
-which shows it as a QR. The station cannot tell the difference - 
-in  accepts a card UID, a paper token or an app QR and returns the same
+which shows it as a QR. The station cannot tell the difference — `resolve_identity()`
+in `store.py` accepts a card UID, a paper token or an app QR and returns the same
 patient. That is the whole semiconductor answer in one function.
 
 ---
