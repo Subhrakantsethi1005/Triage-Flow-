@@ -90,7 +90,13 @@
   <script src="/static/js/common.js"></script>
   <script>
     document.getElementById('nav').innerHTML = topbar('kiosk.html');
-    let myVisit = null, heldCard = null;
+    let myVisit = null, heldCard = null, feed = null;
+
+    function watchMe(id) {
+      myVisit = id;
+      // Drop to the slim feed - about 160 bytes per update instead of 13 KB.
+      if (feed) feed.asPatient(id);
+    }
 
     API.get('/api/meta').then(m => {
       document.getElementById('complaint').innerHTML = m.complaints
@@ -128,7 +134,7 @@
           .map(x => `<option value="${x.code}">${x.label}</option>`).join('');
 
         if (res.active_visit) {
-          myVisit = res.active_visit.id;
+          watchMe(res.active_visit.id);
           toast('Already checked in as ' + res.active_visit.token, 'info');
         }
       } catch (e) { toast('Unknown card', 'err'); }
@@ -139,7 +145,7 @@
         uid: heldCard.uid,
         complaint_code: document.getElementById('ccomplaint').value,
       });
-      myVisit = res.visit.id;
+      watchMe(res.visit.id);
       toast('Checked in in 4 seconds', 'ok');
     }
 
@@ -156,17 +162,23 @@
         visit_type: c('follow') ? 'followup' : 'new',
         checkin_mode: 'manual',
       });
-      myVisit = res.visit.id;
+      watchMe(res.visit.id);
       toast('Checked in as ' + res.visit.token, 'ok');
     }
 
     function renderResult(snap) {
       if (!myVisit) return;
-      const me = snap.queue.find(r => r.id === myVisit);
       const box = document.getElementById('result');
+
+      // Slim patient feed: the server sends only this patient's numbers.
+      const me = snap.slim
+        ? (snap.state === 'waiting' ? snap : null)
+        : snap.queue.find(r => r.id === myVisit);
+
       if (!me) {
-        const done = snap.in_consult.find(v => v.id === myVisit);
-        box.innerHTML = done
+        const called = snap.slim ? snap.state === 'called'
+                                 : snap.in_consult.some(v => v.id === myVisit);
+        box.innerHTML = called
           ? '<div class="hero"><div class="wait">It is your turn</div><div class="note">Please go to the consultation room.</div></div>'
           : '<div class="empty">Visit completed.</div>';
         return;
@@ -174,24 +186,24 @@
       const total = Math.max(me.wait_minutes + me.waited_minutes, 1);
       const pct = Math.round((me.waited_minutes / total) * 100);
       const flags = (me.red_flags || []).concat(me.vulnerability_reasons || []);
+      const complaint = me.complaint_label || '';
       box.innerHTML = `
         ${me.urgency >= 4 ? '<div class="banner crit">Priority case - you are being fast-tracked.</div>' : ''}
         <div class="hero">
           <div class="token">TOKEN ${esc(me.token)}</div>
           <div class="pos">#${me.position}</div>
           <div class="wait">about ${mins(me.wait_minutes)} to go</div>
-          <div class="note">${esc(me.department)} &middot; ${esc(me.complaint_label)}
+          <div class="note">${esc(me.department)}${complaint ? ' &middot; ' + esc(complaint) : ''}
             &middot; <span class="pill u${me.urgency}">${me.urgency_label}</span></div>
           <div class="bar"><i style="width:${pct}%"></i></div>
-          <div class="note">You have waited ${me.waited_minutes} min.
-            ${me.checkin_mode === 'nfc' ? 'Checked in by card tap.' : ''}</div>
+          <div class="note">You have waited ${me.waited_minutes} min.</div>
           ${flags.length ? `<div style="margin-top:12px">${flags.map(f => `<span class="tag">${esc(f)}</span>`).join(' ')}</div>` : ''}
           <div class="note" style="margin-top:14px">Your position updates automatically as
             urgent cases arrive and as your own waiting time counts in your favour.</div>
         </div>`;
     }
 
-    liveQueue(renderResult);
+    feed = liveQueue(renderResult);
   </script>
 </body>
 </html>

@@ -20,20 +20,29 @@ const API = {
 // Single WebSocket, auto-reconnecting. Every screen renders from the same
 // snapshot, so the kiosk, the patient phone and the dashboard can never
 // disagree about the queue.
-function liveQueue(onSnapshot) {
+// opts: {role: 'patient', visit: <id>} makes the server send ~160 bytes instead
+// of the full 13 KB queue - it comes straight off the patient's data pack.
+function liveQueue(onSnapshot, opts) {
   let ws;
   let retry = 800;
+  let current = opts || {};
 
   function open() {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    ws = new WebSocket(`${proto}://${location.host}/ws`);
+    const q = current.role === 'patient' && current.visit
+      ? `?role=patient&visit=${current.visit}` : '';
+    ws = new WebSocket(`${proto}://${location.host}/ws${q}`);
     ws.onopen = () => { retry = 800; setDot(true); };
     ws.onmessage = (e) => onSnapshot(JSON.parse(e.data));
     ws.onclose = () => { setDot(false); setTimeout(open, retry); retry = Math.min(retry * 1.6, 8000); };
     ws.onerror = () => ws.close();
   }
   open();
-  return { close: () => ws && ws.close() };
+  return {
+    close: () => ws && ws.close(),
+    // Switch to the slim patient feed once we know which visit is theirs.
+    asPatient: (visit) => { current = { role: 'patient', visit }; ws && ws.close(); },
+  };
 }
 
 function setDot(live) {

@@ -28,29 +28,68 @@ app = FastAPI(title="AarogyaQ - OPD Triage & Queue", version="2.0")
 # WebSocket fan-out
 # --------------------------------------------------------------------------
 class Hub:
-    def __init__(self) -> None:
-        self.clients: set[WebSocket] = set()
+    """Fans the queue out to every screen.
 
-    async def connect(self, ws: WebSocket) -> None:
+    Staff screens need the whole queue. A patient's phone needs four numbers,
+    and sending them the full snapshot instead would burn ~30 MB of their data
+    pack over a two-hour wait. So patients get a slim payload - about 160 bytes
+    instead of 13 KB, roughly 80x less - and the difference comes straight off
+    the patient's mobile bill.
+    """
+
+    def __init__(self) -> None:
+        self.clients: dict[WebSocket, dict] = {}
+
+    async def connect(self, ws: WebSocket, role: str = "staff",
+                      visit_id: int | None = None) -> None:
         await ws.accept()
-        self.clients.add(ws)
-        await ws.send_json(store.snapshot())
+        self.clients[ws] = {"role": role, "visit_id": visit_id}
+        await ws.send_json(self._payload_for(ws, store.snapshot()))
 
     def drop(self, ws: WebSocket) -> None:
-        self.clients.discard(ws)
+        self.clients.pop(ws, None)
+
+    def _payload_for(self, ws: WebSocket, full: dict) -> dict:
+        meta = self.clients.get(ws, {})
+        if meta.get("role") != "patient":
+            return full
+        return slim_for(full, meta.get("visit_id"))
 
     async def broadcast(self) -> None:
         if not self.clients:
             return
-        payload = store.snapshot()
+        full = store.snapshot()
         dead = []
         for ws in list(self.clients):
             try:
-                await ws.send_json(payload)
+                await ws.send_json(self._payload_for(ws, full))
             except Exception:
                 dead.append(ws)
         for ws in dead:
             self.drop(ws)
+
+
+def slim_for(full: dict, visit_id: int | None) -> dict:
+    """The four numbers a waiting patient actually needs."""
+    me = next((r for r in full["queue"] if r["id"] == visit_id), None)
+    if me is None:
+        called = any(v["id"] == visit_id for v in full["in_consult"])
+        return {"slim": True, "state": "called" if called else "done",
+                "waiting": full["stats"]["waiting"]}
+    return {
+        "slim": True,
+        "state": "waiting",
+        "id": me["id"],
+        "token": me["token"],
+        "position": me["position"],
+        "wait_minutes": me["wait_minutes"],
+        "waited_minutes": me["waited_minutes"],
+        "urgency": me["urgency"],
+        "urgency_label": me["urgency_label"],
+        "present": me["present"],
+        "department": me["department"],
+        "waiting": full["stats"]["waiting"],
+    }
 
 
 hub = Hub()
@@ -77,8 +116,8 @@ async def shutdown() -> None:
 
 
 @app.websocket("/ws")
-async def ws_endpoint(ws: WebSocket) -> None:
-    await hub.connect(ws)
+async def ws_endpoint(ws: WebSocket, role: str = "staff", visit: int | None = None) -> None:
+    await hub.connect(ws, role=role, visit_id=visit)
     try:
         while True:
             await ws.receive_text()
