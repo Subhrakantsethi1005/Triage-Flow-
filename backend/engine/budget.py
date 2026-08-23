@@ -55,6 +55,13 @@ EVENTS = {
     "result_ready": Event("result_ready", "Test result ready", needs_reach=True),
     "critical_recall": Event("critical_recall", "Urgent - return immediately",
                              safety=True, needs_reach=True),
+    # Pandemic / no-gathering mode: telling someone waiting at home it is
+    # their turn to travel in. needs_reach=True always - by construction they
+    # are never in the building yet. A routine call-in is ordinary traffic; an
+    # urgent one is routed through critical_recall instead, which already has
+    # safety-reserve access, so nothing new is needed there.
+    "call_in_now": Event("call_in_now", "Your turn is approaching - please come in now",
+                        needs_reach=True),
 }
 
 

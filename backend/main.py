@@ -14,6 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from .engine.predict import model_status
 from .engine import budget
 from .engine import catalogue
+from .engine import budget as budget_engine
+from .engine import pandemic
 from .engine import silicon
 from .engine.taxonomy import BY_CODE, COMPLAINTS, DEPARTMENTS
 from .seed import seed_cards, seed_queue
@@ -632,6 +634,40 @@ async def set_tier(data: dict = Body(...)) -> dict:
     store.tier = max(0, min(2, int(data.get("level", 2))))
     await hub.broadcast()
     return silicon.budget(store.tier)
+
+
+# --------------------------------------------------------------------------
+# Pandemic / no-gathering mode
+# --------------------------------------------------------------------------
+@app.post("/api/config/pandemic")
+async def set_pandemic(data: dict = Body(...)) -> dict:
+    """Declare or lift the no-gathering policy, live, in front of the judges."""
+    store.pandemic_mode = bool(data.get("enabled", False))
+    if "max_occupancy" in data:
+        store.max_occupancy = max(1, int(data["max_occupancy"]))
+    if "call_in_window" in data:
+        store.call_in_window = max(1.0, float(data["call_in_window"]))
+    await hub.broadcast()
+    return {
+        "mode": store.pandemic_mode,
+        "max_occupancy": store.max_occupancy,
+        "call_in_window": store.call_in_window,
+    }
+
+
+@app.get("/api/pandemic/budget-impact")
+def pandemic_budget_impact(patients_per_day: int = 1000) -> dict:
+    """What no-gathering does to the Rs 1500/month cap.
+
+    Under normal operation only ~18%% of reach-worthy moments find a patient
+    away from a free screen. In pandemic mode EVERY patient starts away by
+    design, so this is the honest stress test of the Round 1 budget challenge
+    against the Round 4 pandemic challenge.
+    """
+    normal = budget_engine.projection(store.ledger, patients_per_day, absent_rate=0.18)
+    worst_case = budget_engine.projection(store.ledger, patients_per_day, absent_rate=1.0)
+    return {"normal_mode": normal, "pandemic_worst_case": worst_case}
+
 
 
 # --------------------------------------------------------------------------

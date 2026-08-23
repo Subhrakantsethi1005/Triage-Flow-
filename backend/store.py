@@ -15,6 +15,7 @@ from pathlib import Path
 from .engine import eta as eta_engine
 from .engine import budget
 from .engine import catalogue
+from .engine import pandemic
 from .engine import silicon
 from .engine.scoring import explain, priority_score, triage
 from .engine.taxonomy import get as get_complaint
@@ -106,6 +107,15 @@ class Visit:
     last_seen_at: str | None = None
     taps: list[dict] = field(default_factory=list)
 
+    # --- pandemic / no-gathering mode ---------------------------------
+    pandemic_checkin: bool = False   # checked in remotely, not yet arrived
+    called_in_at: str | None = None  # when we told them to come in
+    callin_attempts: int = 0         # how many times we have called them in
+    callin_abandoned: bool = False   # exhausted retries - staff must intervene
+    teleconsult: bool = False        # can be fully resolved without a visit
+    isolation_required: bool = False
+    isolation_reasons: list[str] = field(default_factory=list)
+
     # --- clinical record (written by the doctor, travels with the patient) ---
     prescription: list[dict] = field(default_factory=list)
     advice: str = ""
@@ -119,21 +129,21 @@ class Visit:
 
 @dataclass
 class Card:
-    """A physical tag the hospital owns.
+    """A physical NFC smart ring or tag the hospital owns.
 
-    TEST_CARD is the important one. It is NOT issued at registration and it does
-    not belong to the patient. The doctor hands one over only when tests are
-    ordered; the patient carries it to the lab or X-ray desk; the last station
+    TEST_RING is the important one. It is NOT issued at registration and it does
+    not belong to the patient. The doctor hands an NFC smart ring over only when tests are
+    ordered; the patient wears/carries it to the lab or X-ray desk; the last station
     takes it back and it returns to the pool for the next patient.
 
-    That makes cards a fixed asset - roughly 40 in circulation for a whole
+    That makes smart rings a fixed asset - roughly 40 in circulation for a whole
     hospital, forever - instead of a consumable bought 110,000 times a year.
     """
     uid: str
     name: str
     age: int
     sex: str
-    kind: str = "OPD_CARD"          # OPD_CARD | WRISTBAND | TEST_CARD
+    kind: str = "OPD_RING"          # OPD_RING | WRISTBAND | TEST_RING
     is_pregnant: bool = False
     has_disability: bool = False
     distance_km: float = 5.0
@@ -190,6 +200,10 @@ class Store:
         # Monotonic version. Every state change bumps it, so any screen can tell
         # whether what it shows is the current truth or something older.
         self.version: int = 0
+        # -- pandemic / no-gathering mode --
+        self.pandemic_mode: bool = False
+        self.max_occupancy: int = pandemic.DEFAULT_MAX_OCCUPANCY
+        self.call_in_window: float = pandemic.DEFAULT_CALL_IN_WINDOW_MIN
 
     # -- lifecycle -----------------------------------------------------
     def reset(self) -> None:
@@ -202,6 +216,10 @@ class Store:
         # Monotonic version. Every state change bumps it, so any screen can tell
         # whether what it shows is the current truth or something older.
         self.version: int = 0
+        # -- pandemic / no-gathering mode --
+        self.pandemic_mode: bool = False
+        self.max_occupancy: int = pandemic.DEFAULT_MAX_OCCUPANCY
+        self.call_in_window: float = pandemic.DEFAULT_CALL_IN_WINDOW_MIN
 
     def touch(self) -> int:
         """Record that the world changed."""
@@ -255,6 +273,15 @@ class Store:
         token = f"A-{next(self._tokens):03d}"
         mode = data.get("checkin_mode", "manual")
 
+        # In pandemic mode, checking in does not mean arriving - it means
+        # joining the virtual queue from home. Presence starts False and is
+        # only ever set True by a real tap at the entrance, exactly the same
+        # mechanism already used for "stepped out for tea".
+        arriving_now = bool(data.get("arriving_now", False))
+        remote = self.pandemic_mode and not arriving_now
+        screen = pandemic.infection_screen(data)
+        tele = pandemic.teleconsult_eligible(complaint.code, result["urgency"])
+
         visit = Visit(
             id=vid,
             token=token,
@@ -288,12 +315,16 @@ class Store:
             card_uid=data.get("card_uid"),
             checkin_mode=mode,
             checkin_seconds=CHECKIN_SECONDS.get(mode, MANUAL_CHECKIN_SECONDS),
-            present=True,
+            present=not remote,
+            pandemic_checkin=remote,
+            teleconsult=tele,
+            isolation_required=screen.isolation_required,
+            isolation_reasons=screen.reasons,
         )
         self.visits[vid] = visit
         self.touch()
 
-        if visit.card_uid:
+        if visit.card_uid and not remote:
             card = self.get_card(visit.card_uid)
             if card:
                 card.visit_count += 1
@@ -394,6 +425,81 @@ class Store:
             base -= 1000
         return base
 
+    def building_occupancy(self) -> int:
+        """People physically inside right now - waiting hall + consult rooms.
+
+        Derived entirely from presence taps already being recorded for every
+        other reason, so the occupancy cap needs no new instrumentation.
+        """
+        return sum(1 for v in self.visits.values()
+                   if v.present and v.status in ("waiting", "in_consult"))
+
+    def process_callins(self, rows: list[dict], ts: datetime | None = None) -> list[dict]:
+        """Tell waiting-at-home patients to come in, but only as many as there
+        is room for, and only once their turn has actually drawn close.
+
+        Isolation and teleconsult patients are deliberately excluded - they
+        never join the physical call-in queue at all.
+        """
+        if not self.pandemic_mode:
+            return []
+        ts = ts or now_utc()
+
+        # A called-in patient who never arrives would hold their reserved slot
+        # forever and quietly starve the cap. Anyone who has had a generous
+        # multiple of the call-in window to travel and still is not here gets
+        # released and, if they still have attempts left, immediately
+        # re-offered the slot (their SMS may simply have failed). After
+        # MAX_CALLIN_ATTEMPTS they are marked abandoned instead: excluded from
+        # BOTH re-selection and the reserved-occupancy count, so their slot
+        # actually passes to the next patient rather than staying phantom-held
+        # forever. Staff see them in the isolation/teleconsult-style lists and
+        # must intervene manually.
+        MAX_CALLIN_ATTEMPTS = 2
+        timeout = max(30.0, self.call_in_window * 3)
+        for v in self.visits.values():
+            if (v.status == "waiting" and v.called_in_at and not v.present
+                    and not v.callin_abandoned):
+                called_at = datetime.fromisoformat(v.called_in_at)
+                if (ts - called_at).total_seconds() / 60.0 > timeout:
+                    if v.callin_attempts >= MAX_CALLIN_ATTEMPTS:
+                        v.callin_abandoned = True
+                    else:
+                        v.called_in_at = None
+                    self.touch()
+
+        # A called-in patient is not YET present, but their slot is spoken for
+        # the moment they are told to travel - otherwise this is called once
+        # per check-in and every call sees occupancy=0, blowing straight past
+        # the cap before anyone has physically arrived to fill it. Abandoned
+        # patients do NOT reserve a slot - that is the whole point of giving
+        # up on them.
+        travelling = sum(1 for v in self.visits.values()
+                         if v.status == "waiting" and v.called_in_at
+                         and not v.present and not v.callin_abandoned)
+        available = max(0, self.max_occupancy - self.building_occupancy() - travelling)
+        called = []
+        for row in rows:
+            if available <= 0:
+                break
+            visit = self.visits.get(row["id"])
+            if not visit or not visit.pandemic_checkin or visit.present:
+                continue
+            if visit.isolation_required or visit.teleconsult or visit.callin_abandoned:
+                continue
+            if visit.called_in_at:
+                continue
+            if row["wait_minutes"] > self.call_in_window:
+                continue
+            event = "critical_recall" if visit.urgency >= 4 else "call_in_now"
+            self.notify(visit.id, event)
+            visit.called_in_at = now_utc().isoformat()
+            visit.callin_attempts += 1
+            self.touch()
+            called.append({"id": visit.id, "name": visit.name, "token": visit.token})
+            available -= 1
+        return called
+
     def queue(self, ts: datetime | None = None) -> list[dict]:
         ts = ts or now_utc()
         waiting = [v for v in self.visits.values() if v.status == "waiting"]
@@ -420,6 +526,7 @@ class Store:
 
     def snapshot(self) -> dict:
         rows = self.queue()
+        called_in = self.process_callins(rows)
         in_consult = [v.payload() for v in self.visits.values() if v.status == "in_consult"]
         completed = [v.payload() for v in self.visits.values() if v.status == "completed"]
         stats = eta_engine.queue_stats({r["id"]: r for r in rows})
@@ -453,6 +560,25 @@ class Store:
             "silicon": silicon.budget(self.tier),
             "active_zones": self.active_zones(),
             "sms_log": self.sms_log[:8],
+            "pandemic": {
+                "mode": self.pandemic_mode,
+                "max_occupancy": self.max_occupancy,
+                "occupancy": self.building_occupancy(),
+                "call_in_window": self.call_in_window,
+                "called_in_this_tick": called_in,
+                "waiting_at_home": sum(1 for v in self.visits.values()
+                                       if v.status == "waiting" and v.pandemic_checkin
+                                       and not v.present and not v.called_in_at),
+                "called_and_travelling": sum(1 for v in self.visits.values()
+                                             if v.status == "waiting" and v.called_in_at
+                                             and not v.present),
+                "isolation": [v.payload() for v in self.visits.values()
+                             if v.isolation_required and v.status == "waiting"],
+                "teleconsult": [v.payload() for v in self.visits.values()
+                               if v.teleconsult and v.status == "waiting"],
+                "abandoned": [v.payload() for v in self.visits.values()
+                             if v.callin_abandoned and v.status == "waiting"],
+            },
             "version": self.version,
             "server_time": now_utc().isoformat(),
         }

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>No-Gathering Mode - AarogyaQ</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div id="nav"></div>
+  <div class="wrap">
+
+    <div class="card" style="margin-bottom:18px">
+      <h2 style="font-size:20px">For the next 90 days, people may not gather</h2>
+      <p class="sub" style="max-width:900px;font-size:14.5px;line-height:1.65">
+        An OPD waiting hall is a gathering. On paper that looks like it invalidates the whole
+        product. It does not, because the system never actually required patients to be
+        physically present while waiting - it only required physical presence to be
+        <b>known</b>. Every screen already tolerates "checked in but not here" as a normal
+        state, because that is what happens when someone steps out for tea. This mode makes
+        that state universal and deliberate: check in from home, and we call you in only when
+        it is your turn <i>and</i> there is room.
+      </p>
+      <div class="toggle" style="margin-top:10px;display:flex;align-items:center;gap:10px">
+        <label class="switch" style="margin:0"><input type="checkbox" id="pandemicToggle"><span class="slider"></span></label>
+        <span>No-gathering mode</span>
+        <label style="margin:0 0 0 18px;color:var(--muted);font-size:13px">Max occupancy
+          <input id="maxOcc" type="number" value="15" min="1" style="width:64px;padding:6px;display:inline-block;margin-left:6px"></label>
+        <label style="margin:0;color:var(--muted);font-size:13px">Call-in window (min)
+          <input id="callWin" type="number" value="15" min="1" style="width:64px;padding:6px;display:inline-block;margin-left:6px"></label>
+        <button class="sm primary" onclick="applyConfig()">Apply</button>
+      </div>
+    </div>
+
+    <div class="grid four" style="margin-bottom:18px">
+      <div class="card stat"><div class="big" id="s-occ">-</div><div class="lbl">Inside the building</div></div>
+      <div class="card stat"><div class="big" id="s-home">-</div><div class="lbl">Waiting at home</div></div>
+      <div class="card stat"><div class="big" id="s-travel">-</div><div class="lbl">Called, travelling in</div></div>
+      <div class="card stat"><div class="big" id="s-mode">-</div><div class="lbl">Mode</div></div>
+    </div>
+
+    <div class="grid side">
+      <div>
+        <div class="card" style="margin-bottom:18px">
+          <h2>Occupancy</h2>
+          <p class="sub">The building itself has a hard cap. Patients are called in only as
+            fast as the room they occupy is freed by someone tapping EXIT.</p>
+          <div class="bar" style="height:16px"><i id="occbar" style="width:0%"></i></div>
+          <div class="qmeta" id="occlabel" style="margin-top:6px"></div>
+        </div>
+
+        <div class="card" style="margin-bottom:18px">
+          <h2>Remote check-in</h2>
+          <p class="sub">Simulates a patient joining the virtual queue from home. Nothing here
+            is new plumbing - it is the same /api/checkin used everywhere else, called without
+            arriving_now.</p>
+          <div class="row">
+            <div><label for="rc-name">Name</label><input id="rc-name" value="Home Patient"></div>
+            <div><label for="rc-age">Age</label><input id="rc-age" type="number" value="45"></div>
+          </div>
+          <label for="rc-complaint">Complaint</label>
+          <select id="rc-complaint"></select>
+          <div class="row">
+            <div><label for="rc-temp">Temperature (C)</label><input id="rc-temp" type="number" step="0.1" value="37.0"></div>
+            <div></div>
+          </div>
+          <div class="checks">
+            <label><input type="checkbox" id="rc-travel"> Recent travel to an affected area</label>
+            <label><input type="checkbox" id="rc-contact"> Contact with a confirmed case</label>
+          </div>
+          <div class="btnrow">
+            <button class="primary" onclick="remoteCheckin()">Check in from home</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Cost of no-gathering</h2>
+          <p class="sub">Challenge 3 governed messaging to Rs 1,500/month by only paying to
+            reach patients who are away from a free screen. In this mode, EVERY patient starts
+            away by construction - the honest stress test.</p>
+          <table class="cmp">
+            <thead><tr><th></th><th>Normal mode</th><th>Pandemic mode</th></tr></thead>
+            <tbody>
+              <tr><td>Assumed away-rate</td><td class="after">18%</td><td class="before">100%</td></tr>
+              <tr><td>Projected spend</td><td class="after" id="cost-normal">-</td><td class="before" id="cost-pandemic">-</td></tr>
+              <tr><td>Within Rs 1,500 cap?</td><td class="after" id="cap-normal">-</td><td class="before" id="cap-pandemic">-</td></tr>
+            </tbody>
+          </table>
+          <p class="sub" style="margin-top:10px">The lever that closes this gap is the one
+            already built for app users: push notifications are free and unlimited. Every
+            patient reached through the app instead of SMS removes themselves from this bill -
+            the more the app is used, the more affordable no-gathering mode becomes.</p>
+        </div>
+      </div>
+
+      <div>
+        <div class="card" style="margin-bottom:18px">
+          <h2>Waiting at home</h2>
+          <div id="home-list"></div>
+        </div>
+        <div class="card" style="margin-bottom:18px">
+          <h2>Isolation route <span class="tag">infection screen, separate from urgency</span></h2>
+          <p class="sub">Fever with a respiratory complaint, recent travel, or contact with a
+            case - routed away from the general call-in queue entirely.</p>
+          <div id="iso-list"></div>
+        </div>
+        <div class="card" style="margin-bottom:18px">
+          <h2>Teleconsult-eligible</h2>
+          <p class="sub">Refills, report review, routine follow-ups - the doctor can close
+            these without ever calling the patient in.</p>
+          <div id="tele-list"></div>
+        </div>
+        <div class="card">
+          <h2>Needs staff attention</h2>
+          <p class="sub">Called twice, never arrived. Auto-recall has stopped so they do not
+            block the slot forever - someone should follow up by phone.</p>
+          <div id="abandoned-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script>
+    document.getElementById('nav').innerHTML = topbar('pandemic.html');
+
+    API.get('/api/meta').then(m => {
+      document.getElementById('rc-complaint').innerHTML = m.complaints
+        .map(c => `<option value="${c.code}">${c.label}</option>`).join('');
+    });
+
+    API.get('/api/pandemic/budget-impact').then(d => {
+      const n = d.normal_mode, w = d.pandemic_worst_case;
+      document.getElementById('cost-normal').textContent = 'Rs ' + n.governed_monthly_inr.toLocaleString('en-IN') + '/mo';
+      document.getElementById('cost-pandemic').textContent = 'Rs ' + w.governed_monthly_inr.toLocaleString('en-IN') + '/mo';
+      document.getElementById('cap-normal').textContent = n.within_budget ? 'Yes' : 'No';
+      document.getElementById('cap-pandemic').textContent = w.within_budget ? 'Yes' : 'No - ' + (w.governed_monthly_inr / 1500).toFixed(1) + 'x over';
+    });
+
+    async function applyConfig() {
+      const enabled = document.getElementById('pandemicToggle').checked;
+      const max_occupancy = +document.getElementById('maxOcc').value;
+      const call_in_window = +document.getElementById('callWin').value;
+      await API.post('/api/config/pandemic', { enabled, max_occupancy, call_in_window });
+      toast(enabled ? 'No-gathering mode ON - checking in now means joining a virtual queue' : 'No-gathering mode OFF', enabled ? 'nfc' : 'ok');
+    }
+
+    async function remoteCheckin() {
+      const payload = {
+        name: document.getElementById('rc-name').value,
+        age: +document.getElementById('rc-age').value,
+        complaint_code: document.getElementById('rc-complaint').value,
+        temperature_c: +document.getElementById('rc-temp').value,
+        recent_travel: document.getElementById('rc-travel').checked,
+        contact_with_case: document.getElementById('rc-contact').checked,
+        checkin_mode: 'manual',
+      };
+      const res = await API.post('/api/checkin', payload);
+      const v = res.visit;
+      if (v.isolation_required) toast(`${v.name} routed to isolation: ${v.isolation_reasons.join(', ')}`, 'err');
+      else if (v.teleconsult) toast(`${v.name} is teleconsult-eligible - no need to travel in`, 'ok');
+      else toast(`${v.name} joined the virtual queue from home, token ${v.token}`, 'nfc');
+    }
+
+    function row(v, extra) {
+      return `<div class="tapitem"><div><b>${esc(v.name)}</b> <span class="tag">${esc(v.token)}</span>
+        <div class="qmeta">${esc(v.complaint_label)} &middot; ${v.age}y &middot;
+          <span class="pill u${v.urgency}">${v.urgency_label}</span> ${extra || ''}</div></div></div>`;
+    }
+
+    liveQueue((snap) => {
+      const p = snap.pandemic;
+      document.getElementById('s-occ').textContent = p.occupancy + '/' + p.max_occupancy;
+      document.getElementById('s-home').textContent = p.waiting_at_home;
+      document.getElementById('s-travel').textContent = p.called_and_travelling;
+      document.getElementById('s-mode').textContent = p.mode ? 'ON' : 'OFF';
+      document.getElementById('s-mode').style.color = p.mode ? 'var(--nfc)' : 'var(--muted)';
+
+      document.getElementById('pandemicToggle').checked = p.mode;
+      document.getElementById('maxOcc').value = p.max_occupancy;
+      document.getElementById('callWin').value = p.call_in_window;
+
+      const pct = Math.min(100, Math.round(100 * p.occupancy / Math.max(1, p.max_occupancy)));
+      const bar = document.getElementById('occbar');
+      bar.style.width = Math.max(pct, 2) + '%';
+      bar.style.background = pct >= 100 ? 'var(--danger)' : pct >= 70 ? 'var(--warn)'
+        : 'linear-gradient(90deg, var(--accent), var(--accent-2))';
+      document.getElementById('occlabel').textContent =
+        `${p.occupancy} of ${p.max_occupancy} allowed inside right now` +
+        (pct >= 100 ? ' - full, nobody else will be called in until someone leaves' : '');
+
+      const homeList = snap.queue.filter(r => r.pandemic_checkin && !r.present && !r.called_in_at
+        && !r.isolation_required && !r.teleconsult && !r.callin_abandoned);
+      document.getElementById('home-list').innerHTML = homeList.length
+        ? homeList.map(r => row(r, `&middot; ETA ${r.wait_minutes}-${r.wait_max_minutes} min`)).join('')
+        : '<div class="empty">Nobody waiting at home right now.</div>';
+
+      document.getElementById('iso-list').innerHTML = (p.isolation || []).length
+        ? p.isolation.map(v => row(v, `&middot; ${(v.isolation_reasons||[]).join(', ')}`)).join('')
+        : '<div class="empty">No isolation cases.</div>';
+
+      document.getElementById('tele-list').innerHTML = (p.teleconsult || []).length
+        ? p.teleconsult.map(v => row(v)).join('')
+        : '<div class="empty">No teleconsult-eligible visits.</div>';
+
+      document.getElementById('abandoned-list').innerHTML = (p.abandoned || []).length
+        ? p.abandoned.map(v => row(v, `&middot; called ${v.callin_attempts}x, unreachable`)).join('')
+        : '<div class="empty">Nobody has missed their call-in.</div>';
+    });
+  </script>
+</body>
+</html>
