@@ -3,32 +3,50 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Doctor Console - AarogyaQ</title>
+  <title>Doctor Consultation Console - AarogyaQ</title>
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
   <div id="nav"></div>
+  
   <div class="wrap">
-    <div class="grid side">
+    <div class="grid side-left" style="gap:20px">
 
-      <div class="card">
-        <h2>Consultation</h2>
-        <p class="sub" id="who">Select a patient from the queue on the right.</p>
-        <div id="record"><div class="empty">No patient open.</div></div>
-      </div>
-
+      <!-- Left Sidebar: Patient Queue & Station Load -->
       <div>
         <div class="card" style="margin-bottom:18px">
-          <h2>Queue</h2>
-          <p class="sub">Priority order. Click to open the record.</p>
-          <div id="queue"></div>
+          <h2>
+            Patient Queue
+            <span class="pill ok" id="q-count-badge">0 Waiting</span>
+          </h2>
+          <p class="sub">Prioritized by clinical severity &amp; wait time. Click to open record.</p>
+          <div id="queue" style="max-height:480px;overflow-y:auto"></div>
         </div>
+
         <div class="card">
-          <h2>Station load</h2>
-          <p class="sub">Where the orders you raise are going.</p>
+          <h2>Hospital Diagnostic Workstations</h2>
+          <p class="sub">Live workload at test stations</p>
           <div id="stations"></div>
         </div>
       </div>
+
+      <!-- Main Clinical Workbench -->
+      <div class="card glow">
+        <h2>
+          Consultation Workbench
+          <span id="open-status-badge"></span>
+        </h2>
+        <div id="who" class="sub" style="font-size:15px;margin-bottom:16px">Select a patient from the queue to start consultation.</div>
+
+        <div id="record">
+          <div class="empty">
+            <div style="font-size:40px;margin-bottom:10px">🩺</div>
+            <b>No patient selected.</b><br>
+            Click any patient from the queue list on the left to review vitals, order tests, and issue digital prescriptions.
+          </div>
+        </div>
+      </div>
+
     </div>
   </div>
 
@@ -44,20 +62,29 @@
 
     function render(s) {
       snap = s;
-      const rows = s.queue.concat(s.in_consult.map(v => ({ ...v, position: '-', wait_minutes: 0 })));
+      const rows = s.queue.concat(s.in_consult.map(v => ({ ...v, position: 'IN ROOM', wait_minutes: 0 })));
+      
+      document.getElementById('q-count-badge').textContent = `${s.queue.length} Waiting`;
+
       document.getElementById('queue').innerHTML = rows.length ? rows.map(r => `
-        <div class="tapitem" style="cursor:pointer;border-left-color:${r.urgency >= 4 ? 'var(--critical)' : 'var(--accent)'}"
+        <div class="tapitem" style="cursor:pointer;border-left-color:${r.urgency >= 4 ? 'var(--critical)' : (r.urgency === 3 ? 'var(--primary)' : 'var(--line)')};${openId === r.id ? 'background:var(--panel);border-color:var(--accent-light)' : ''}"
              onclick="openPatient(${r.id})">
-          <div><b>${esc(r.name)}</b> <span class="tag">${esc(r.token)}</span>
-            <div class="qmeta">${esc(r.complaint_label)} &middot; ${r.age}y
-              &middot; <span class="pill u${r.urgency}">${r.urgency_label}</span></div></div>
-          <span class="t">${r.position === '-' ? 'in room' : '#' + r.position}</span>
+          <div style="flex:1">
+            <div style="display:flex;align-items:center;gap:6px">
+              <span class="presence-dot ${r.present ? 'active' : 'inactive'}" title="${r.present ? 'Physically Verified in Hall' : 'Marked Away'}"></span>
+              <b>${esc(r.name)}</b>
+              <span class="tag">${esc(r.token)}</span>
+            </div>
+            <div class="qmeta">${esc(r.complaint_label)} &middot; ${r.age}y ${esc(r.sex)}
+              &middot; <span class="pill u${r.urgency}">${r.urgency_label}</span></div>
+          </div>
+          <span class="t" style="font-weight:700;color:${r.position === 'IN ROOM' ? 'var(--ok)' : 'var(--muted)'}">${r.position === 'IN ROOM' ? 'IN ROOM' : '#' + r.position}</span>
         </div>`).join('') : '<div class="empty">Queue empty.</div>';
 
       document.getElementById('stations').innerHTML = Object.entries(s.stations || {})
         .map(([code, st]) => `<div class="tapitem" style="border-left-color:${st.pending ? 'var(--warn)' : 'var(--line)'}">
-          <div><b>${esc(st.label)}</b><div class="qmeta">${st.minutes} min of work queued</div></div>
-          <span class="t">${st.pending}</span></div>`).join('');
+          <div><b>${esc(st.label)}</b><div class="qmeta">${st.minutes} min work queued</div></div>
+          <span class="t">${st.pending} orders</span></div>`).join('');
 
       if (openId) refreshOrders();
     }
@@ -68,75 +95,77 @@
       const rec = await API.get('/api/patient/' + id);
       const v = rec.visit, c = rec.card;
 
+      document.getElementById('open-status-badge').innerHTML = `<span class="pill u${v.urgency}">${v.urgency_label}</span>`;
+
       document.getElementById('who').innerHTML =
-        `<b style="color:var(--ink);font-size:15px">${esc(v.name)}</b>, ${v.age}y ${esc(v.sex)}
-         &middot; ${esc(v.token)} &middot; <span class="pill u${v.urgency}">${v.urgency_label}</span>
-         ${v.card_uid ? `<span class="pill nfc">${esc(v.card_uid)}</span>` : ''}`;
+        `<b style="color:var(--ink);font-size:17px">${esc(v.name)}</b>, ${v.age}y ${esc(v.sex)}
+         &middot; Token: <span class="mono" style="color:var(--accent-light)">${esc(v.token)}</span>
+         ${v.card_uid ? `&middot; NFC: <span class="pill nfc">${esc(v.card_uid)}</span>` : ''}
+         ${v.present ? `<span class="pill ok" style="margin-left:8px"><span class="presence-dot active"></span> In Hall</span>` : `<span class="pill warn" style="margin-left:8px">Away</span>`}`;
 
       const flags = (v.red_flags || []).map(f =>
-        `<span class="tag" style="color:#fecaca">${esc(f)}</span>`).join(' ');
+        `<span class="tag" style="background:rgba(220,38,38,0.2);color:#fecaca;border-color:rgba(220,38,38,0.4)">⚠️ ${esc(f)}</span>`).join(' ');
       const vuln = (v.vulnerability_reasons || []).map(f => `<span class="tag">${esc(f)}</span>`).join(' ');
 
       document.getElementById('record').innerHTML = `
-        ${v.red_flags && v.red_flags.length ? `<div class="banner crit">${flags}</div>` : ''}
+        ${v.red_flags && v.red_flags.length ? `<div class="banner crit"><div><b>CRITICAL ALERT:</b> Red-flag rules triggered for this patient.<br>${flags}</div></div>` : ''}
 
-        <div class="grid two" style="gap:14px">
-          <div>
-            <h2 style="font-size:13px">Presenting complaint</h2>
-            <div class="qmeta" style="font-size:14px;color:var(--ink)">${esc(v.complaint_label)}
-              &middot; ${v.symptom_duration_days} day(s) &middot; pain ${v.pain_score}/10</div>
-            <div style="margin-top:8px">${vuln}</div>
+        <div class="grid two" style="gap:16px">
+          <div class="card" style="padding:14px;background:var(--panel-2)">
+            <h2 style="font-size:13.5px;margin-bottom:8px">Presenting Complaint</h2>
+            <div style="font-size:15px;font-weight:700;color:var(--accent-light)">${esc(v.complaint_label)}</div>
+            <div class="qmeta" style="margin-top:4px">Duration: ${v.symptom_duration_days} day(s) &middot; Pain Level: <b>${v.pain_score}/10</b></div>
+            <div style="margin-top:10px">${vuln}</div>
           </div>
-          <div>
-            <h2 style="font-size:13px">Known history ${c ? '' : '(no card - first visit)'}</h2>
-            <div class="qmeta" style="font-size:14px;color:var(--ink)">
-              ${c ? (c.chronic || []).join(', ') || 'No chronic conditions recorded' : 'Not available'}
-              ${c ? `<br>${c.visit_count} previous visits &middot; ABHA ${esc(c.abha_id || '-')}` : ''}</div>
+
+          <div class="card" style="padding:14px;background:var(--panel-2)">
+            <h2 style="font-size:13.5px;margin-bottom:8px">Medical History ${c ? '' : '(First Visit)'}</h2>
+            <div class="qmeta" style="font-size:13.5px;color:var(--ink)">
+              ${c ? (c.chronic || []).join(', ') || 'No chronic conditions recorded' : 'No prior OPD card linked'}
+              ${c ? `<br><span style="color:var(--muted)">Past Visits: ${c.visit_count} &middot; ABHA: ${esc(c.abha_id || '-')}</span>` : ''}
+            </div>
           </div>
         </div>
 
-        <h2 style="font-size:13px;margin-top:18px">Vitals at triage</h2>
-        <div class="grid four" style="gap:8px">
-          ${vital('Temp', v.temperature_c + ' C', v.temperature_c >= 38)}
-          ${vital('SpO2', v.spo2 + '%', v.spo2 < 95)}
-          ${vital('Pulse', v.heart_rate, v.heart_rate > 100 || v.heart_rate < 55)}
-          ${vital('Systolic BP', v.systolic_bp, v.systolic_bp > 140 || v.systolic_bp < 90)}
+        <h2 style="font-size:14px;margin-top:20px;margin-bottom:10px">Triage Vitals</h2>
+        <div class="grid four" style="gap:10px">
+          ${vital('Temperature', v.temperature_c + ' °C', v.temperature_c >= 38)}
+          ${vital('SpO2 Saturation', v.spo2 + '%', v.spo2 < 95)}
+          ${vital('Pulse Rate', v.heart_rate + ' bpm', v.heart_rate > 100 || v.heart_rate < 55)}
+          ${vital('Systolic BP', v.systolic_bp + ' mmHg', v.systolic_bp > 140 || v.systolic_bp < 90)}
         </div>
 
-        <label for="dx">Diagnosis / clinical notes</label>
-        <textarea id="dx" rows="2" placeholder="Working diagnosis">${esc(v.diagnosis || '')}</textarea>
+        <label for="dx" style="font-size:14px">Working Diagnosis &amp; Clinical Notes</label>
+        <textarea id="dx" rows="2" placeholder="e.g. Acute upper respiratory infection, mild dehydration">${esc(v.diagnosis || '')}</textarea>
 
-        <h2 style="font-size:13px;margin-top:18px">Order investigations</h2>
-        <p class="sub">Tick and send. The order reaches the station before the patient does -
-          they tap their card there and are already registered.</p>
+        <h2 style="font-size:14px;margin-top:22px;margin-bottom:6px">1-Click Diagnostic Test Orders</h2>
+        <p class="sub" style="margin-bottom:12px">Tick required investigations. Orders reach diagnostic workstations instantly before the patient arrives.</p>
         <div id="tests"></div>
 
-        <h2 style="font-size:13px;margin-top:18px">Prescription</h2>
+        <h2 style="font-size:14px;margin-top:22px;margin-bottom:10px">E-Prescription Builder</h2>
         <div id="rx"></div>
-        <div class="btnrow" style="margin-top:8px">
-          <button class="sm" onclick="addMed()">+ Add medicine</button>
+        <div class="btnrow" style="margin-top:10px">
+          <button class="sm primary" onclick="addMed()">+ Add Medication</button>
         </div>
 
-        <label for="advice">Advice</label>
-        <input id="advice" placeholder="e.g. Plenty of fluids, review in 5 days" value="${esc(v.advice || '')}">
+        <label for="advice" style="font-size:14px;margin-top:16px">Patient Advice / Instructions</label>
+        <input id="advice" placeholder="e.g. Drink plenty of fluids, rest, follow up in 5 days" value="${esc(v.advice || '')}">
 
-        <div class="btnrow">
-          <button class="primary" onclick="save()">Save prescription</button>
-          <button class="ok" onclick="sendOrders()">Send orders to stations</button>
-          <button onclick="API.post('/api/complete/' + openId).then(()=>toast('Consultation closed','ok'))">
-            Consultation done</button>
+        <div class="btnrow" style="margin-top:24px">
+          <button class="primary" onclick="save()">💾 Save Prescription</button>
+          <button class="ok" onclick="sendOrders()">🧪 Send Orders to Stations</button>
+          <button class="danger" onclick="completeConsult()">✓ Complete Consultation</button>
         </div>
 
-        <h2 style="font-size:13px;margin-top:20px">Orders raised this visit</h2>
+        <h2 style="font-size:14px;margin-top:24px">Orders Raised This Visit</h2>
         <div id="orders"></div>
 
-        <div id="passbox" class="hidden" style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line)">
-          <h2 style="font-size:13px">Give the patient a way to carry this order</h2>
-          <p class="sub">The card is not theirs to keep - it is a hospital asset. The last station
-            takes it back and it goes straight to the next patient.</p>
+        <div id="passbox" class="hidden" style="margin-top:22px;padding-top:18px;border-top:1px solid var(--line)">
+          <h2 style="font-size:14px">Patient Pass &amp; Smart Ring Issuance</h2>
+          <p class="sub">Issue a reusable hospital smart ring or push the QR pass straight to the patient app.</p>
           <div class="btnrow" style="margin-top:0">
-            <button class="nfc" onclick="issueCard()">Issue test card</button>
-            <button class="primary" onclick="showPass()">Send to patient app (QR)</button>
+            <button class="nfc" onclick="issueCard()">💍 Issue Physical Test Ring</button>
+            <button class="primary" onclick="showPass()">📱 Push QR Pass to Patient App</button>
           </div>
           <div id="pass" style="margin-top:14px"></div>
         </div>`;
@@ -147,8 +176,8 @@
     }
 
     function vital(label, value, warn) {
-      return `<div class="card stat" style="padding:10px;background:var(--panel-2)">
-        <div class="big" style="font-size:17px;color:${warn ? 'var(--warn)' : 'var(--ink)'}">${value}</div>
+      return `<div class="card stat" style="padding:12px;background:var(--panel-2);border-color:${warn ? 'rgba(245,158,11,0.4)' : 'var(--line)'}">
+        <div class="big" style="font-size:18px;color:${warn ? 'var(--warn)' : 'var(--ink)'}">${value}</div>
         <div class="lbl">${label}</div></div>`;
     }
 
@@ -156,12 +185,12 @@
       const byStation = {};
       cat.tests.forEach(t => (byStation[t.station] = byStation[t.station] || []).push(t));
       document.getElementById('tests').innerHTML = Object.entries(byStation).map(([st, list]) => `
-        <div style="margin-bottom:10px">
-          <div class="qmeta" style="margin-bottom:5px"><b>${esc(cat.stations[st])}</b></div>
+        <div style="margin-bottom:12px;background:var(--panel-2);padding:12px;border-radius:12px;border:1px solid var(--line)">
+          <div class="qmeta" style="margin-bottom:8px;color:var(--accent-light);font-size:13px"><b>${esc(cat.stations[st])}</b></div>
           <div class="checks" style="margin-top:0">
             ${list.map(t => `<label style="font-size:13px">
               <input type="checkbox" class="tchk" value="${t.code}"> ${esc(t.label)}
-              <span class="tag">Rs ${t.price_inr}</span></label>`).join('')}
+              <span class="tag" style="color:var(--ok)">₹${t.price_inr}</span></label>`).join('')}
           </div>
         </div>`).join('');
     }
@@ -171,20 +200,29 @@
 
     function renderMeds() {
       document.getElementById('rx').innerHTML = meds.length ? meds.map((m, i) => `
-        <div class="row three" style="gap:8px;margin-bottom:8px;align-items:end">
-          <select onchange="meds[${i}].drug=this.value">
-            ${cat.formulary.map(d => `<option ${d === m.drug ? 'selected' : ''}>${esc(d)}</option>`).join('')}
-          </select>
-          <select onchange="meds[${i}].dose=this.value">
-            ${cat.doses.map(d => `<option ${d === m.dose ? 'selected' : ''}>${esc(d)}</option>`).join('')}
-          </select>
-          <div style="display:flex;gap:6px">
-            <select onchange="meds[${i}].duration=this.value">
-              ${cat.durations.map(d => `<option ${d === m.duration ? 'selected' : ''}>${esc(d)}</option>`).join('')}
+        <div class="row three" style="gap:10px;margin-bottom:10px;align-items:end">
+          <div>
+            <label style="margin:0 0 4px;font-size:11px">Medicine</label>
+            <select onchange="meds[${i}].drug=this.value">
+              ${cat.formulary.map(d => `<option ${d === m.drug ? 'selected' : ''}>${esc(d)}</option>`).join('')}
             </select>
-            <button class="sm danger" onclick="delMed(${i})">x</button>
           </div>
-        </div>`).join('') : '<div class="qmeta">No medicines added.</div>';
+          <div>
+            <label style="margin:0 0 4px;font-size:11px">Dosage Frequency</label>
+            <select onchange="meds[${i}].dose=this.value">
+              ${cat.doses.map(d => `<option ${d === m.dose ? 'selected' : ''}>${esc(d)}</option>`).join('')}
+            </select>
+          </div>
+          <div style="display:flex;gap:8px;align-items:end">
+            <div style="flex:1">
+              <label style="margin:0 0 4px;font-size:11px">Duration</label>
+              <select onchange="meds[${i}].duration=this.value">
+                ${cat.durations.map(d => `<option ${d === m.duration ? 'selected' : ''}>${esc(d)}</option>`).join('')}
+              </select>
+            </div>
+            <button class="sm danger" onclick="delMed(${i})" style="height:42px">✕</button>
+          </div>
+        </div>`).join('') : '<div class="qmeta">No medicines added to prescription.</div>';
     }
 
     function renderOrders(orders) {
@@ -193,10 +231,10 @@
       box.innerHTML = orders && orders.length ? orders.map(o => `
         <div class="tapitem" style="border-left-color:${o.status === 'done' ? 'var(--ok)' : 'var(--warn)'}">
           <div><b>${esc(o.test_label)}</b>
-            <div class="qmeta">${esc(cat.stations[o.station])} &middot; Rs ${o.price_inr}
-              ${o.result ? '&middot; <b style="color:var(--ok)">' + esc(o.result) + '</b>' : ''}</div></div>
-          <span class="t">${esc(o.status)}</span></div>`).join('')
-        : '<div class="qmeta">None yet.</div>';
+            <div class="qmeta">${esc(cat.stations[o.station])} &middot; ₹${o.price_inr}
+              ${o.result ? '&middot; Result: <b style="color:var(--ok)">' + esc(o.result) + '</b>' : ''}</div></div>
+          <span class="pill ${o.status === 'done' ? 'ok' : 'warn'}">${esc(o.status)}</span></div>`).join('')
+        : '<div class="qmeta">No diagnostic orders raised yet.</div>';
     }
 
     async function refreshOrders() {
@@ -205,20 +243,18 @@
         const rec = await API.get('/api/patient/' + openId);
         renderOrders(rec.orders);
       } catch (e) {
-        // The visit is gone - server restarted or the demo was reset.
-        // Close the record rather than throwing on every tick.
         openId = null;
-        document.getElementById('who').textContent = 'Select a patient from the queue on the right.';
-        document.getElementById('record').innerHTML = '<div class="empty">No patient open.</div>';
+        document.getElementById('who').textContent = 'Select a patient from the queue to start consultation.';
+        document.getElementById('record').innerHTML = '<div class="empty">No patient selected.</div>';
       }
     }
 
     async function sendOrders() {
       const codes = [...document.querySelectorAll('.tchk:checked')].map(c => c.value);
-      if (!codes.length) return toast('Tick at least one test', 'err');
+      if (!codes.length) return toast('Select at least one test to order', 'err');
       await API.post('/api/orders', { visit_id: openId, test_codes: codes });
       document.querySelectorAll('.tchk:checked').forEach(c => (c.checked = false));
-      toast(`${codes.length} order(s) sent to the stations.`, 'ok');
+      toast(`${codes.length} order(s) sent to workstations`, 'ok');
       document.getElementById('passbox').classList.remove('hidden');
       refreshOrders();
     }
@@ -230,7 +266,16 @@
         diagnosis: document.getElementById('dx').value,
         seen_by: 'Dr. On Duty',
       });
-      toast('Prescription saved to the patient record', 'ok');
+      toast('Prescription saved to patient EHR', 'ok');
+    }
+
+    async function completeConsult() {
+      if (!openId) return;
+      await API.post('/api/complete/' + openId);
+      toast('Consultation completed!', 'ok');
+      openId = null;
+      document.getElementById('who').textContent = 'Select a patient from the queue to start consultation.';
+      document.getElementById('record').innerHTML = '<div class="empty">No patient selected.</div>';
     }
 
     async function issueCard() {
@@ -238,33 +283,23 @@
         const res = await API.post('/api/cards/issue-test', { visit_id: openId });
         document.getElementById('pass').innerHTML = `
           <div class="banner nfc">
-            <div><b style="font-size:16px">Hand card ${esc(res.card.uid)} to the patient.</b>
-              <div class="qmeta">Reused ${res.card.times_reused} times already.
-                Pool: ${res.pool.free} of ${res.pool.total} free.</div>
-              <div class="qmeta">They tap it at the station. The last station collects it back.</div>
+            <div><b style="font-size:15px">Hand Smart Ring ${esc(res.card.uid)} to Patient.</b>
+              <div class="qmeta">Pool: ${res.pool.free} of ${res.pool.total} free. Smart ring reused ${res.card.times_reused} times.</div>
             </div></div>`;
-        toast(`Card ${res.card.uid} issued`, 'nfc');
+        toast(`Smart Ring ${res.card.uid} issued`, 'nfc');
       } catch (e) {
         document.getElementById('pass').innerHTML =
-          `<div class="banner crit"><div>No free cards in the pool right now -
-            send it to the patient app instead. Nothing is blocked.</div></div>`;
+          `<div class="banner crit"><div>No free smart rings in pool - pushed to patient app QR pass instead.</div></div>`;
       }
     }
 
-    async function showPass() {
-      const rec = await API.get('/api/patient/' + openId);
-      const token = rec.visit.token;
+    function showPass() {
       document.getElementById('pass').innerHTML = `
-        <div class="banner info" style="align-items:flex-start">
-          <div style="background:#fff;padding:7px;border-radius:8px">
-            <img src="/api/id/qr/${encodeURIComponent(token)}" style="width:120px;height:120px" alt="QR">
-          </div>
-          <div><b>Sent to the patient app.</b>
-            <div class="qmeta">Their phone shows this QR as token <b>${esc(token)}</b>.
-              The station scans it and sees exactly what a card tap would show.</div>
-            <div class="qmeta" style="margin-top:6px">Zero semiconductors. Zero cards issued.</div>
+        <div class="banner info">
+          <div><b>QR Pass Pushed to Patient Mobile App!</b>
+            <div class="qmeta">Patient can scan their phone at any workstation desk.</div>
           </div></div>`;
-      toast('Digital pass sent to the patient app', 'ok');
+      toast('QR Pass pushed to patient app', 'ok');
     }
 
     boot();

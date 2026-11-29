@@ -3,85 +3,513 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>AarogyaQ - AI OPD Triage &amp; Queue</title>
+  <title>TriageFlow - Automated OPD Triage &amp; Wearable Ring Platform</title>
   <link rel="stylesheet" href="/static/app.css">
+  <!-- Three.js WebGL 3D Engine -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
 <body>
-  <div id="nav"></div>
+
+  <!-- Full-Page Interactive 3D Background Canvas (Floating Geometry & Particles) -->
+  <canvas id="bg-3d-canvas"></canvas>
+
+  <!-- Top Floating Navigation Bar -->
+  <div class="nav-pill-bar">
+    <a href="/index.html" class="brand">
+      Triage<span>Flow</span>
+      <span class="brand-badge">OPD TRIAGE ENGINE</span>
+    </a>
+    <div class="nav-links">
+      <a href="#problem-section">The Problem</a>
+      <a href="#solution-section">Triage Engine</a>
+      <a href="#workflow-section">1-Tap Workflow</a>
+      <a href="#login-section">Hospital Portal</a>
+      <button class="nav-btn" onclick="location.href='#login-section'">Sign In</button>
+    </div>
+  </div>
+
   <div class="wrap">
+    
+    <!-- 3D Showcase Hero Section -->
+    <div class="hero-problem">
+      <span class="hero-tagline">AUTOMATED OUTPATIENT TRIAGE PLATFORM</span>
+      <h1>Ending chaotic hospital queues.<br>Seeing the <em>sickest patients first.</em></h1>
+      <p>TriageFlow transforms crowded OPD queues into a smart, prioritized care network. Powered by AI clinical severity scoring, physical NFC Wearable Rings, and real-time presence tracking.</p>
+      
+      <div class="hero-actions">
+        <a href="#solution-section" class="btn primary">See How It Works ➔</a>
+        <a href="#login-section" class="btn">Hospital Operations Portal</a>
+      </div>
 
-    <div class="card" style="margin-bottom:18px">
-      <h2 style="font-size:22px">Outpatient triage that sorts by need, not by who queued at 6am</h2>
-      <p class="sub" style="font-size:14.5px;max-width:820px">
-        Indian public hospitals run OPD on arrival order. A three-minute medicine refill outranks a
-        seventy-year-old with chest pain because he reached the gate first. AarogyaQ replaces the
-        sorting rule: urgency, vulnerability and waiting time decide the order, and every patient sees
-        a live, honest estimate of when they will be seen.
-      </p>
-      <div class="grid four" style="margin-top:6px">
-        <div class="card stat" style="background:var(--panel-2)"><div class="big" id="s-waiting">-</div><div class="lbl">In queue now</div></div>
-        <div class="card stat" style="background:var(--panel-2)"><div class="big" id="s-avg">-</div><div class="lbl">Avg wait</div></div>
-        <div class="card stat" style="background:var(--panel-2)"><div class="big" id="s-doc">-</div><div class="lbl">Doctors</div></div>
-        <div class="card stat" style="background:var(--panel-2)"><div class="big" id="s-taps">-</div><div class="lbl">NFC taps</div></div>
+      <!-- Real Three.js WebGL 3D Rotating Metallic Rings Canvas -->
+      <div class="canvas-container">
+        <div id="threejs-canvas-container" style="width:100%;height:380px;position:relative"></div>
       </div>
     </div>
 
-    <div class="grid two">
-      <div class="card">
-        <h2>Open a screen</h2>
-        <p class="sub">Three surfaces, one live queue. Open them in separate windows for the demo.</p>
-        <div class="btnrow">
-          <button class="primary" onclick="location.href='kiosk.html'">Patient kiosk</button>
-          <button onclick="location.href='dashboard.html'">Staff dashboard</button>
-          <button class="nfc" onclick="location.href='nfc.html'">NFC / RFID readers</button>
-          <button onclick="location.href='compare.html'">Before / after</button>
-        </div>
-        <h2 style="margin-top:22px">How the priority is decided</h2>
-        <p class="sub" style="line-height:1.7">
-          <b>1. Red-flag rules run first.</b> Chest pain, breathlessness, SpO2 under 92, an infant with
-          fever - these jump to CRITICAL without asking the model. Rules have veto power, so a
-          mis-scored model can never bury an emergency.<br>
-          <b>2. The model scores everyone else</b> 1-5 from symptoms, vitals and history.<br>
-          <b>3. Vulnerability adds points</b> - senior citizens, young children, pregnancy, disability,
-          patients who travelled over 50 km, patients fasting for a test.<br>
-          <b>4. Waiting time adds points continuously</b>, so a routine case rises steadily and can
-          never be starved by a stream of sicker arrivals.
-        </p>
+    <!-- Section 1: The Outpatient Crisis (Problem Statement) -->
+    <div class="sec-block" id="problem-section">
+      <div class="sec-header">
+        <span class="sec-sub">THE OUTPATIENT CRISIS</span>
+        <h2>A paper token has no idea who is dying.</h2>
+        <p>In Indian public hospitals, thousands of patients arrive at 6 AM. A patient with severe chest pain or low oxygen waits behind a routine follow-up simply because they arrived 10 minutes later.</p>
       </div>
 
-      <div class="card">
-        <h2>Demo script</h2>
-        <p class="sub">Ninety seconds, in this order.</p>
-        <ol style="line-height:1.85;font-size:14px;color:var(--muted);padding-left:20px">
-          <li>Open the <b>staff dashboard</b>. Eight patients already waiting, sorted by priority.</li>
-          <li>On the <b>kiosk</b>, check in "Alice, 24, mild fever" - she lands mid-queue with an honest ETA.</li>
-          <li>On the <b>NFC page</b>, hold Sunita Devi's card (71, travelled 62 km) and tap the kiosk reader with
-              complaint "chest pain". She goes straight to <b>#1</b>, and the dashboard flashes red.</li>
-          <li>Point at the bottom of the queue: Rakesh has waited 95 minutes and is climbing. Nobody is forgotten.</li>
-          <li>Tap a patient's card at <b>EXIT</b>. They are parked, the doctor is not left idle, and they
-              rejoin the moment they tap back in.</li>
-          <li>Open <b>Before / After</b> and flip the NFC switch off - the system visibly reverts to v1.</li>
-        </ol>
-        <div class="banner nfc" style="margin-top:12px">
-          <div><b>Engine status:</b> <span id="models" class="mono"></span></div>
+      <div class="grid three">
+        
+        <div class="card-3d-wrap">
+          <div class="stat-card danger">
+            <div class="stat-val">45+ min</div>
+            <b style="font-size:17px;color:var(--ink-heading)">Average Queue Wait</b>
+            <div class="qmeta" style="margin-top:8px">Patients wait up to 45 minutes for a consultation that lasts less than 5 minutes.</div>
+          </div>
         </div>
+
+        <div class="card-3d-wrap">
+          <div class="stat-card warn">
+            <div class="stat-val">49%</div>
+            <b style="font-size:17px;color:var(--ink-heading)">Delayed Consultations</b>
+            <div class="qmeta" style="margin-top:8px">Over half of hospital outpatients wait in crowded halls without any live queue visibility.</div>
+          </div>
+        </div>
+
+        <div class="card-3d-wrap">
+          <div class="stat-card accent">
+            <div class="stat-val">0</div>
+            <b style="font-size:17px;color:var(--ink-heading)">Clinical Prioritization</b>
+            <div class="qmeta" style="margin-top:8px">First-Come-First-Served (FCFS) tokens treat cardiac emergencies identically to routine checkups.</div>
+          </div>
+        </div>
+
       </div>
     </div>
+
+    <!-- Section 2: Product Experience ("What does it look like to use?") -->
+    <div class="sec-block" id="exp-section">
+      <div class="sec-header">
+        <span class="sec-sub">PRODUCT EXPERIENCE</span>
+        <h2>What does it look like to use?</h2>
+        <p>Real-time status updates at diagnostic desks and patient check-in kiosks.</p>
+      </div>
+
+      <div class="grid four" style="gap:18px">
+        
+        <div class="card-3d-wrap">
+          <div class="status-card ok">
+            <div class="status-icon">✓</div>
+            <div>
+              <b style="font-size:15px;color:var(--ink-heading)">Access Verified</b>
+              <div class="qmeta">Identity confirmed via NFC Wearable Ring</div>
+              <span class="pill ok" style="margin-top:8px">Active</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-3d-wrap">
+          <div class="status-card danger">
+            <div class="status-icon">✕</div>
+            <div>
+              <b style="font-size:15px;color:var(--ink-heading)">Emergency Alert</b>
+              <div class="qmeta">SpO₂ &lt; 92% · Red-Flag Triggered</div>
+              <span class="pill u5" style="margin-top:8px">CRITICAL</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-3d-wrap">
+          <div class="status-card nfc">
+            <div class="status-icon">💍</div>
+            <div>
+              <b style="font-size:15px;color:var(--ink-heading)">Wearable Ring</b>
+              <div class="qmeta">Hardware Status: Connected</div>
+              <span class="pill nfc" style="margin-top:8px">Battery 92%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-3d-wrap">
+          <div class="status-card ok">
+            <div class="status-icon">🧪</div>
+            <div>
+              <b style="font-size:15px;color:var(--ink-heading)">Diagnostic Auto-Sync</b>
+              <div class="qmeta">MRI &amp; Lab orders attached on tap</div>
+              <span class="pill ok" style="margin-top:8px">Auto-Intake</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Section 3: The TriageFlow Engine Solution -->
+    <div class="sec-block" id="solution-section">
+      <div class="sec-header">
+        <span class="sec-sub">THE SOLUTION</span>
+        <h2>How TriageFlow Solves Hospital Overcrowding</h2>
+        <p>Our 2-tier clinical prioritization engine sorts patients by true urgency, age, pregnancy, travel distance, and historical records.</p>
+      </div>
+
+      <div class="grid three">
+
+        <div class="card-3d-wrap">
+          <div class="card">
+            <span class="pill u5" style="margin-bottom:14px">SAFETY GUARANTEE</span>
+            <h2>1. Red-Flag Veto Over AI</h2>
+            <p class="sub">Clinical safety comes first. Deterministic red-flag rules override ML models for emergency symptoms (chest pain, SpO₂ &lt; 92%, infant fever), forcing immediate emergency escalation.</p>
+          </div>
+        </div>
+
+        <div class="card-3d-wrap">
+          <div class="card">
+            <span class="pill ok" style="margin-bottom:14px">ARITHMETIC FAIRNESS</span>
+            <h2>2. Anti-Starvation Aging</h2>
+            <p class="sub">Dynamic wait aging (+1 pt per 6 min) plus a Hard 3-Hour Breach Guarantee. Routine cases auto-promote to a priority floor, ensuring nobody is starved or forgotten in line.</p>
+          </div>
+        </div>
+
+        <div class="card-3d-wrap">
+          <div class="card">
+            <span class="pill nfc" style="margin-bottom:14px">REAL-TIME PRESENCE</span>
+            <h2>3. Presence Verification</h2>
+            <p class="sub">Zone reader taps track physical presence in waiting halls. If a called token is absent, the queue auto-advances to the next present patient, eliminating doctor idle time.</p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Section 4: 1-Tap Workflow -->
+    <div class="sec-block" id="workflow-section">
+      <div class="sec-header">
+        <span class="sec-sub">UNIFIED HOSPITAL WORKFLOW</span>
+        <h2>From Check-In to Pharmacy in One Closed Loop</h2>
+        <p>Unify registration, consultation, lab testing, radiology, and medicine collection. Wearable NFC Rings or QR passes accelerate intake at diagnostic desks with zero paper forms.</p>
+      </div>
+
+      <div class="grid four">
+        
+        <div class="card-3d-wrap">
+          <div class="step-box">
+            <div class="step-num">1</div>
+            <b style="font-size:16px;color:var(--ink-heading)">Smart Check-In</b>
+            <div class="qmeta" style="margin-top:8px">Patient enters symptoms at kiosk, mobile app, or intake desk.</div>
+          </div>
+        </div>
+
+        <div class="card-3d-wrap">
+          <div class="step-box">
+            <div class="step-num">2</div>
+            <b style="font-size:16px;color:var(--ink-heading)">Dynamic Queue</b>
+            <div class="qmeta" style="margin-top:8px">Priority score is calculated; queue automatically ranks by urgency.</div>
+          </div>
+        </div>
+
+        <div class="card-3d-wrap">
+          <div class="step-box">
+            <div class="step-num">3</div>
+            <b style="font-size:16px;color:var(--ink-heading)">Doctor Consultation</b>
+            <div class="qmeta" style="margin-top:8px">Doctor views vitals, red flags, orders tests, and issues digital prescriptions.</div>
+          </div>
+        </div>
+
+        <div class="card-3d-wrap">
+          <div class="step-box" style="border-color:var(--line-bright)">
+            <div class="step-num" style="background:var(--nfc)">4</div>
+            <b style="font-size:16px;color:var(--ink-heading)">1-Tap Desk Intake 💍</b>
+            <div class="qmeta" style="margin-top:8px">NFC Wearable Ring or App QR tap auto-fetches test orders at lab/x-ray desks without re-registration.</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Section 5: Scroll-to-Login Hospital Operations Portal (NORMAL NON-3D PROFESSIONAL OPERATIONAL GATEWAY) -->
+    <div class="login-section" id="login-section">
+      <div class="sec-header">
+        <span class="sec-sub">HOSPITAL SYSTEM ACCESS</span>
+        <h2>Hospital Operations Portal Login</h2>
+        <p>Strictly for authorized Doctors and Hospital Staff to manage patients and clinical workflows.</p>
+      </div>
+
+      <div class="login-card-container">
+        
+        <!-- Doctor Console Login -->
+        <div class="login-portal-card">
+          <h3>🩺 Doctor Console</h3>
+          <p>Access scheduled patient EHR records, view vitals &amp; red-flag alerts, order lab/radiology tests, and issue digital prescriptions.</p>
+
+          <button class="google" onclick="simulatedLogin('doctor', 'google')">
+            <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg>
+            Sign in with Google
+          </button>
+
+          <div class="auth-divider">or email login</div>
+
+          <label for="doc-email">Doctor Email</label>
+          <input type="email" id="doc-email" value="doctor@triageflow.hospital">
+
+          <label for="doc-pass">Password</label>
+          <input type="password" id="doc-pass" value="••••••••••••">
+
+          <button class="primary" style="margin-top:20px;width:100%" onclick="simulatedLogin('doctor', 'email')">
+            Login to Doctor Console ➔
+          </button>
+        </div>
+
+        <!-- Hospital Staff Login -->
+        <div class="login-portal-card" style="border-color: rgba(124, 58, 237, 0.3);">
+          <h3 style="color:var(--nfc)">🏦 Hospital Staff &amp; Main Office</h3>
+          <p>Scan patient Wearable Rings or QR passes at workstations (Lab, X-Ray, Pharmacy), execute test orders, and manage queue capacity.</p>
+
+          <button class="google" onclick="simulatedLogin('staff', 'google')">
+            <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg>
+            Sign in with Google
+          </button>
+
+          <div class="auth-divider">or email login</div>
+
+          <label for="staff-email">Staff Email</label>
+          <input type="email" id="staff-email" value="staff@triageflow.hospital">
+
+          <label for="staff-pass">Password</label>
+          <input type="password" id="staff-pass" value="••••••••••••">
+
+          <button class="nfc" style="margin-top:20px;width:100%" onclick="simulatedLogin('staff', 'email')">
+            Login to Staff Portal ➔
+          </button>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Footer System Links -->
+    <div style="text-align:center;margin-top:60px;padding-top:20px;border-top:1px solid var(--line);font-size:13px;color:var(--muted-dark)">
+      TriageFlow Platform &middot; 
+      <a href="/resilience.html" style="margin:0 8px;color:var(--muted)">Silicon Tiers</a> &middot; 
+      <a href="/budget.html" style="margin:0 8px;color:var(--muted)">API Cost Governor</a> &middot; 
+      <a href="/compare.html" style="margin:0 8px;color:var(--muted)">Before / After Evaluation</a> &middot;
+      <a href="/presentation.html" style="margin:0 8px;color:var(--accent)">Interactive Presentation Deck</a>
+    </div>
+
   </div>
 
   <script src="/static/js/common.js"></script>
   <script>
-    document.getElementById('nav').innerHTML = topbar('index.html');
-    API.get('/api/meta').then(m => {
-      document.getElementById('models').textContent =
-        `urgency: ${m.models.urgency} | service time: ${m.models.service_time}`;
-    });
-    liveQueue((snap) => {
-      document.getElementById('s-waiting').textContent = snap.stats.waiting;
-      document.getElementById('s-avg').textContent = snap.stats.avg_wait + 'm';
-      document.getElementById('s-doc').textContent = snap.doctors;
-      document.getElementById('s-taps').textContent = snap.nfc.taps_logged;
-    });
+    // 1) Full-Page 3D Background Canvas (Floating 3D Cubes, Spheres & Torus Objects)
+    function initBg3DCanvas() {
+      const canvas = document.getElementById('bg-3d-canvas');
+      if (!canvas || !window.THREE) return;
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.z = 30;
+
+      const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+      // Lighting for Background 3D Objects
+      const ambLight = new THREE.AmbientLight(0xffffff, 0.9);
+      scene.add(ambLight);
+
+      const dirLight = new THREE.DirectionalLight(0x7c3d12, 1.8);
+      dirLight.position.set(10, 20, 15);
+      scene.add(dirLight);
+
+      // Create Floating 3D Objects Group
+      const bgGroup = new THREE.Group();
+      const objects = [];
+
+      // 15 Floating 3D Geometries (Torus Rings, Icosahedrons, Cubes)
+      const geometries = [
+        new THREE.TorusGeometry(1.2, 0.35, 16, 50),
+        new THREE.IcosahedronGeometry(1.4, 0),
+        new THREE.BoxGeometry(1.5, 1.5, 1.5),
+        new THREE.OctahedronGeometry(1.2, 0)
+      ];
+
+      const material = new THREE.MeshStandardMaterial({
+        color: 0x8b4513,
+        roughness: 0.4,
+        metalness: 0.6,
+        transparent: true,
+        opacity: 0.25
+      });
+
+      for (let i = 0; i < 22; i++) {
+        const geo = geometries[i % geometries.length];
+        const mesh = new THREE.Mesh(geo, material.clone());
+        
+        mesh.position.x = (Math.random() - 0.5) * 60;
+        mesh.position.y = (Math.random() - 0.5) * 50;
+        mesh.position.z = (Math.random() - 0.5) * 30 - 5;
+        
+        mesh.rotation.x = Math.random() * Math.PI;
+        mesh.rotation.y = Math.random() * Math.PI;
+
+        const speedX = (Math.random() - 0.5) * 0.01;
+        const speedY = (Math.random() - 0.5) * 0.01;
+        const rotSpeed = (Math.random() - 0.5) * 0.02;
+
+        bgGroup.add(mesh);
+        objects.push({ mesh, speedX, speedY, rotSpeed });
+      }
+
+      scene.add(bgGroup);
+
+      let mouseX = 0, mouseY = 0;
+      window.addEventListener('mousemove', (e) => {
+        mouseX = (e.clientX - window.innerWidth / 2) * 0.0008;
+        mouseY = (e.clientY - window.innerHeight / 2) * 0.0008;
+      });
+
+      function animBg() {
+        requestAnimationFrame(animBg);
+        
+        objects.forEach(o => {
+          o.mesh.rotation.x += o.rotSpeed;
+          o.mesh.rotation.y += o.rotSpeed;
+          o.mesh.position.x += o.speedX;
+          o.mesh.position.y += o.speedY;
+
+          // Wrap positions
+          if (o.mesh.position.x > 30) o.mesh.position.x = -30;
+          if (o.mesh.position.x < -30) o.mesh.position.x = 30;
+          if (o.mesh.position.y > 25) o.mesh.position.y = -25;
+          if (o.mesh.position.y < -25) o.mesh.position.y = 25;
+        });
+
+        bgGroup.rotation.y = mouseX * 2;
+        bgGroup.rotation.x = mouseY * 2;
+
+        renderer.render(scene, camera);
+      }
+      animBg();
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // 2) Hero Three.js WebGL 3D Renderer for Rotating Metallic NFC Wearable Smart Rings on Stone Pedestals
+    function init3DScene() {
+      const container = document.getElementById('threejs-canvas-container');
+      if (!container || !window.THREE) return;
+
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 1000);
+      camera.position.set(0, 1.5, 7);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      // Warm Lighting
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.95);
+      scene.add(ambientLight);
+
+      const dirLight1 = new THREE.DirectionalLight(0x8b4513, 2.5);
+      dirLight1.position.set(5, 10, 7);
+      scene.add(dirLight1);
+
+      const dirLight2 = new THREE.DirectionalLight(0x7c3aed, 1.8);
+      dirLight2.position.set(-5, -5, -5);
+      scene.add(dirLight2);
+
+      const pointLight = new THREE.PointLight(0xd97706, 2, 10);
+      pointLight.position.set(0, 2, 2);
+      scene.add(pointLight);
+
+      // Create 3D Metallic Ring Geometry
+      const ringGroup = new THREE.Group();
+
+      function createMetallicRing(xOffset, scale, colorHex) {
+        const group = new THREE.Group();
+        group.position.x = xOffset;
+
+        // Torus Ring Geometry
+        const ringGeo = new THREE.TorusGeometry(1.2 * scale, 0.3 * scale, 32, 100);
+        const ringMat = new THREE.MeshStandardMaterial({
+          color: colorHex,
+          metalness: 0.95,
+          roughness: 0.1,
+        });
+        const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+        ringMesh.rotation.x = Math.PI / 3;
+        group.add(ringMesh);
+
+        // Black NFC Top Sensor Bezel
+        const sensorGeo = new THREE.CylinderGeometry(0.35 * scale, 0.35 * scale, 0.1 * scale, 32);
+        const sensorMat = new THREE.MeshStandardMaterial({
+          color: 0x1c0e07,
+          metalness: 0.5,
+          roughness: 0.2
+        });
+        const sensorMesh = new THREE.Mesh(sensorGeo, sensorMat);
+        sensorMesh.position.set(0, 1.2 * scale, 0.1);
+        group.add(sensorMesh);
+
+        // Stone Pedestal Cylinder
+        const pedGeo = new THREE.CylinderGeometry(1.4 * scale, 1.6 * scale, 0.6 * scale, 32);
+        const pedMat = new THREE.MeshStandardMaterial({
+          color: 0xefe4ce,
+          roughness: 0.5,
+          metalness: 0.3
+        });
+        const pedMesh = new THREE.Mesh(pedGeo, pedMat);
+        pedMesh.position.set(0, -1.5 * scale, 0);
+        group.add(pedMesh);
+
+        return group;
+      }
+
+      const ring1 = createMetallicRing(-2.6, 0.85, 0xb45309); // Bronze Ring
+      const ring2 = createMetallicRing(0, 1.15, 0x7c3d12);    // Saddle Brown Main Ring
+      const ring3 = createMetallicRing(2.6, 0.85, 0x7c3aed);  // Violet Ring
+
+      ringGroup.add(ring1);
+      ringGroup.add(ring2);
+      ringGroup.add(ring3);
+      scene.add(ringGroup);
+
+      // Animation Loop
+      function animate() {
+        requestAnimationFrame(animate);
+
+        ring1.rotation.y += 0.008;
+        ring2.rotation.y += 0.015;
+        ring3.rotation.y += 0.008;
+
+        ringGroup.position.y = Math.sin(Date.now() * 0.0015) * 0.1;
+
+        renderer.render(scene, camera);
+      }
+      animate();
+
+      window.addEventListener('resize', () => {
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      });
+    }
+
+    if (window.THREE) {
+      initBg3DCanvas();
+      init3DScene();
+    } else {
+      window.onload = () => {
+        initBg3DCanvas();
+        init3DScene();
+      };
+    }
   </script>
 </body>
 </html>

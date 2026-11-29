@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Triage Flow — Business Model Canvas</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <style>
+    .bmc-wrap { max-width: 1340px; margin: 0 auto; padding: 28px 24px 90px; position: relative; z-index: 1; }
+
+    /* Header */
+    .bmc-head { text-align: center; max-width: 920px; margin: 24px auto 30px; }
+    .bmc-head .eyebrow { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 3px; color: var(--accent); }
+    .bmc-head h1 { font-size: 46px; font-weight: 900; letter-spacing: -1.4px; margin: 10px 0 10px; color: var(--ink-heading); }
+    .bmc-head h1 em { font-style: italic; font-family: Georgia, serif; color: var(--accent); }
+    .bmc-head p { font-size: 18px; color: var(--muted); line-height: 1.55; margin: 0; font-weight: 500; }
+
+    /* Proof strip */
+    .proof { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 30px 0 38px; }
+    .proof .p { background: var(--panel); border: 1px solid var(--line); border-bottom: 3px solid rgba(74,44,27,0.25);
+      border-radius: var(--radius-sm); padding: 20px 18px; text-align: center; box-shadow: var(--shadow-3d); }
+    .proof .p .v { font-size: 34px; font-weight: 900; letter-spacing: -1px; line-height: 1; color: var(--accent); }
+    .proof .p .v.green { color: var(--ok); }
+    .proof .p .l { font-size: 12.5px; color: var(--muted); margin-top: 8px; font-weight: 600; line-height: 1.35; }
+    @media (max-width: 860px) { .proof { grid-template-columns: repeat(2, 1fr); } }
+
+    /* Canvas grid */
+    .canvas {
+      display: grid; gap: 14px;
+      grid-template-columns: repeat(5, 1fr);
+      grid-template-areas:
+        "kp ka vp cr cs"
+        "kp kr vp ch cs"
+        "cost cost cost rev rev";
+    }
+    .blk {
+      background: var(--panel); border: 1px solid var(--line); border-bottom: 3px solid rgba(74,44,27,0.22);
+      border-radius: var(--radius-sm); padding: 18px 18px 16px; box-shadow: var(--shadow-3d);
+      display: flex; flex-direction: column; transition: transform .3s ease, box-shadow .3s ease, border-color .3s ease;
+    }
+    .blk:hover { transform: translateY(-5px); box-shadow: var(--shadow-hover); border-color: var(--line-bright); }
+    .blk .bh { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
+    .blk .ic { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-size: 15px;
+      background: rgba(124,61,18,0.1); border: 1px solid rgba(124,61,18,0.22); flex-shrink: 0; }
+    .blk h3 { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: .3px; text-transform: uppercase; color: var(--ink-heading); }
+    .blk ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
+    .blk li { font-size: 13.5px; line-height: 1.4; color: var(--ink); font-weight: 500; padding-left: 15px; position: relative; }
+    .blk li::before { content: ""; position: absolute; left: 0; top: 8px; width: 6px; height: 6px; border-radius: 50%;
+      background: var(--accent); opacity: .55; }
+    .blk li b { color: var(--ink-heading); font-weight: 800; }
+    .blk .tag { display: inline-block; margin-top: 12px; font-size: 11.5px; font-weight: 800; letter-spacing: .3px;
+      padding: 6px 11px; border-radius: var(--radius-full); background: rgba(5,150,105,0.12); color: var(--ok);
+      border: 1px solid rgba(5,150,105,0.28); align-self: flex-start; }
+    .blk .tag.money { background: rgba(124,61,18,0.1); color: var(--accent); border-color: rgba(124,61,18,0.28); }
+
+    .kp{grid-area:kp}.ka{grid-area:ka}.kr{grid-area:kr}.cr{grid-area:cr}.ch{grid-area:ch}.cs{grid-area:cs}
+    .cost{grid-area:cost}.rev{grid-area:rev}
+
+    /* Value prop hero block */
+    .vp { grid-area: vp; background: linear-gradient(160deg, #fffdf9, #f3e7d0);
+      border: 1.5px solid var(--line-bright); border-bottom: 4px solid var(--accent); }
+    .vp .ic { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .vp h3 { color: var(--accent); }
+    .vp li { font-size: 14px; }
+
+    /* Cost / Revenue */
+    .cost, .rev { }
+    .rev { background: linear-gradient(160deg, #fffdf9, #eef6f0); border-bottom-color: var(--ok); }
+    .rev .ic { background: rgba(5,150,105,0.12); border-color: rgba(5,150,105,0.3); }
+    .rev h3 { color: var(--ok); }
+    .cost ul, .rev ul { }
+
+    /* Closing banner */
+    .closer { margin-top: 26px; background: linear-gradient(135deg, var(--primary), var(--accent)); color: #fff;
+      border-radius: var(--radius); padding: 26px 30px; text-align: center; box-shadow: var(--shadow-3d); }
+    .closer .big { font-size: 22px; font-weight: 800; letter-spacing: -.4px; line-height: 1.4; }
+    .closer .big em { font-style: italic; font-family: Georgia, serif; }
+    .closer .sub { margin-top: 12px; font-size: 14.5px; opacity: .9; font-weight: 500; }
+
+    .foot-note { text-align: center; color: var(--muted-dark); font-size: 12px; margin-top: 20px; line-height: 1.6; }
+
+    @media (max-width: 960px) {
+      .canvas { grid-template-columns: 1fr 1fr; grid-template-areas:
+        "vp vp" "kp ka" "kr cs" "cr ch" "cost rev"; }
+      .bmc-head h1 { font-size: 34px; }
+    }
+    @media (max-width: 560px) {
+      .canvas { grid-template-columns: 1fr; grid-template-areas: "vp" "cs" "kp" "ka" "kr" "cr" "ch" "cost" "rev"; }
+    }
+
+    @media print {
+      body { background: #fff !important; }
+      #bg-3d-canvas, .nav-pill-bar { display: none !important; }
+      .blk, .proof .p { box-shadow: none !important; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="nav-pill-bar">
+    <div class="brand">Triage<span>Flow</span><span class="brand-badge">Business Model</span></div>
+    <div class="nav-links">
+      <a href="/">Home</a>
+      <a href="/dashboard.html">Live Queue</a>
+      <a href="/bmc.html">Canvas</a>
+    </div>
+  </div>
+
+  <div class="bmc-wrap">
+
+    <div class="bmc-head">
+      <span class="eyebrow">Business Model Canvas</span>
+      <h1>How Triage&nbsp;Flow <em>creates and captures value</em></h1>
+      <p>A queue that sorts by how sick you are, not when you arrived — and a record that remembers every visit.
+         Sold to state health departments, paid for with money already earmarked.</p>
+    </div>
+
+    <!-- Proof strip: the numbers that make a panel lean in -->
+    <div class="proof">
+      <div class="p"><div class="v">19.7%</div><div class="l">Health-IT market CAGR<br>(2026–2034)</div></div>
+      <div class="p"><div class="v green">75%</div><div class="l">Shorter wait for the<br>sickest patients</div></div>
+      <div class="p"><div class="v">27 paise</div><div class="l">Charged per patient visit<br>(costs us ~4 paise)</div></div>
+      <div class="p"><div class="v">~190</div><div class="l">Facilities to<br>break even</div></div>
+    </div>
+
+    <div class="canvas">
+
+      <!-- KEY PARTNERS -->
+      <div class="blk kp">
+        <div class="bh"><div class="ic">🤝</div><h3>Key Partners</h3></div>
+        <ul>
+          <li><b>State health departments</b> — the anchor buyers</li>
+          <li><b>NHM &amp; ABDM</b> programmes that fund and set the standards</li>
+          <li>Cloud, SMS gateway &amp; push providers</li>
+          <li>Hospital IT &amp; HMIS integrators</li>
+        </ul>
+      </div>
+
+      <!-- KEY ACTIVITIES -->
+      <div class="blk ka">
+        <div class="bh"><div class="ic">⚙️</div><h3>Key Activities</h3></div>
+        <ul>
+          <li>Build &amp; run the triage queue and patient record</li>
+          <li>Keep <b>ABDM compliance</b> current</li>
+          <li>Win state tenders &amp; onboard facilities</li>
+        </ul>
+      </div>
+
+      <!-- KEY RESOURCES -->
+      <div class="blk kr">
+        <div class="bh"><div class="ic">💎</div><h3>Key Resources</h3></div>
+        <ul>
+          <li>Triage logic &amp; the software platform</li>
+          <li><b>Accumulated patient records</b> — the moat</li>
+          <li>Engineering team</li>
+          <li>State health-department relationships</li>
+        </ul>
+      </div>
+
+      <!-- VALUE PROPOSITIONS (hero) -->
+      <div class="blk vp">
+        <div class="bh"><div class="ic">★</div><h3>Value Propositions</h3></div>
+        <ul>
+          <li><b>Urgency, not arrival.</b> The queue is ordered by clinical need — the sickest are seen first.</li>
+          <li><b>Every visit is remembered.</b> Each consultation becomes a permanent record that sharpens the next triage.</li>
+          <li><b>Runs on what hospitals already own.</b> Hardware-free: NFC where readers exist, a QR on the patient's phone where they don't.</li>
+          <li><b>Push-first, near-zero cost.</b> Alerts cost fractions of a paisa, not SMS rupees.</li>
+          <li><b>ABDM compliance built in.</b> Speaks the national health-ID language from day one.</li>
+          <li><b>Priced so the decision is trivial</b> — no new hospital spend required.</li>
+        </ul>
+      </div>
+
+      <!-- CUSTOMER RELATIONSHIPS -->
+      <div class="blk cr">
+        <div class="bh"><div class="ic">💬</div><h3>Customer Relationships</h3></div>
+        <ul>
+          <li>Onboarding &amp; training for facility staff</li>
+          <li>Account management with state departments</li>
+          <li><b>The growing record deepens the tie</b> — switching means losing history</li>
+        </ul>
+      </div>
+
+      <!-- CHANNELS -->
+      <div class="blk ch">
+        <div class="bh"><div class="ic">📡</div><h3>Channels</h3></div>
+        <ul>
+          <li>State tenders &amp; procurement</li>
+          <li>Pilots at PHCs through state departments</li>
+          <li>Staff app &amp; web; push + SMS to patients</li>
+        </ul>
+      </div>
+
+      <!-- CUSTOMER SEGMENTS -->
+      <div class="blk cs">
+        <div class="bh"><div class="ic">🎯</div><h3>Customer Segments</h3></div>
+        <ul>
+          <li><b>Buyers:</b> state health departments</li>
+          <li><b>Facilities:</b> PHCs &amp; government OPDs</li>
+          <li><b>Users:</b> doctors, nurses &amp; reception staff</li>
+          <li><b>Patients</b> — benefit directly through shorter urgent waits</li>
+        </ul>
+      </div>
+
+      <!-- COST STRUCTURE -->
+      <div class="blk cost">
+        <div class="bh"><div class="ic">📉</div><h3>Cost Structure</h3></div>
+        <ul>
+          <li>Cloud hosting, SMS gateway &amp; push charges</li>
+          <li>Engineering, product &amp; ABDM compliance work</li>
+          <li>Tendering, onboarding, training &amp; support</li>
+        </ul>
+        <span class="tag money">≈ 4 paise marginal cost per patient visit</span>
+      </div>
+
+      <!-- REVENUE STREAMS -->
+      <div class="blk rev">
+        <div class="bh"><div class="ic">📈</div><h3>Revenue Streams</h3></div>
+        <ul>
+          <li>Per-facility licence, priced low enough to win a public tender</li>
+          <li>State-wide contracts covering thousands of facilities</li>
+          <li>Funded from earmarked <b>NHM &amp; ABDM DHIS</b> money — not new hospital spend</li>
+        </ul>
+        <span class="tag">27 paise / visit · break even at ~190 facilities</span>
+      </div>
+
+    </div>
+
+    <div class="closer">
+      <div class="big">No substitute triages clinically. None of them remembers the patient.<br>
+        <em>We do exactly those two things — so we never compete on price alone.</em></div>
+      <div class="sub">The queue is the wedge. The record is the business.</div>
+    </div>
+
+    <div class="foot-note">
+      Unit economics are a modelled projection. Market sizing: IMARC (India Healthcare IT) · Grand View Research (Queue Management).
+      ABDM figures: National Health Authority, as of 10 Jul 2026.
+    </div>
+
+  </div>
+</body>
+</html>

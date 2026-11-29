@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TriageFlow - Patient Mobile App</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div id="nav"></div>
+  
+  <div class="wrap">
+    <div class="patient-app">
+
+      <!-- Navigation Tabs -->
+      <div class="tab-bar">
+        <button class="tab-btn active" id="tb-queue" onclick="switchTab('queue')">Live Ticket &amp; Pass</button>
+        <button class="tab-btn" id="tb-book" onclick="switchTab('book')">Book OPD Visit</button>
+        <button class="tab-btn" id="tb-history" onclick="switchTab('history')">Medical History &amp; Rx</button>
+      </div>
+
+      <!-- Tab 1: Live Ticket & QR Pass -->
+      <div id="pane-queue">
+        <div class="hero-token">
+          <div class="tok-num" id="p-token">OPD-1001</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:4px">Your Queue Position</div>
+          <div class="big-pos" id="p-pos">#2</div>
+          <div class="eta-txt" id="p-eta">~14 min wait</div>
+          <div style="margin-top:12px" id="p-presence">
+            <span class="pill ok"><span class="presence-dot active"></span> Wearable Ring Verified in Hall</span>
+          </div>
+        </div>
+
+        <!-- Digital QR Check-in Pass -->
+        <div class="card" style="text-align:center">
+          <h2>Digital App QR Check-in Pass</h2>
+          <p class="sub">Hold this QR code or your Wearable Ring to any hospital reader or diagnostic station scanner.</p>
+          <div id="qr-container" style="background:#fff;padding:16px;border-radius:16px;display:inline-block;margin:10px 0">
+            <img id="qr-img" src="" alt="QR Pass" style="width:160px;height:160px;display:block">
+          </div>
+          <div style="font-family:Consolas,monospace;font-size:13px;color:var(--accent-light);margin-top:6px" id="qr-uid">OPD-1001</div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Book Appointment Form -->
+      <div id="pane-book" class="hidden">
+        <div class="card">
+          <h2>Book OPD Visit</h2>
+          <p class="sub">Submit symptoms to receive an instant priority score and queue token.</p>
+          
+          <label for="b-name">Patient Full Name</label>
+          <input id="b-name" value="Sunita Devi">
+
+          <div class="row">
+            <div>
+              <label for="b-age">Age</label>
+              <input type="number" id="b-age" value="71">
+            </div>
+            <div>
+              <label for="b-sex">Gender</label>
+              <select id="b-sex">
+                <option value="F">Female</option>
+                <option value="M">Male</option>
+                <option value="O">Other</option>
+              </select>
+            </div>
+          </div>
+
+          <label for="b-complaint">Chief Symptom / Complaint</label>
+          <select id="b-complaint"></select>
+
+          <div class="row">
+            <div>
+              <label for="b-pain">Pain Score (0 - 10)</label>
+              <input type="number" id="b-pain" min="0" max="10" value="4">
+            </div>
+            <div>
+              <label for="b-dist">Travel Distance (km)</label>
+              <input type="number" id="b-dist" value="12">
+            </div>
+          </div>
+
+          <div class="checks">
+            <label><input type="checkbox" id="b-preg"> Pregnant</label>
+            <label><input type="checkbox" id="b-dis"> Disability</label>
+            <label><input type="checkbox" id="b-fast"> Fasting for test</label>
+          </div>
+
+          <button class="primary" style="width:100%;margin-top:24px" onclick="bookAppointment()">
+            Confirm &amp; Generate Token
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab 3: Medical History & Prescriptions -->
+      <div id="pane-history" class="hidden">
+        <div class="card">
+          <h2>My Medical History &amp; Prescriptions</h2>
+          <p class="sub">View past hospital visits, doctor diagnoses, and prescribed medicines.</p>
+          <div id="rx-list"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="/static/js/common.js"></script>
+  <script>
+    document.getElementById('nav').innerHTML = topbar('patient.html');
+    let activeCardUid = 'OPD-1001';
+    let currentVisitId = null;   // unknown until a real check-in or match is found
+    let historyLoadedFor = null; // avoids re-fetching history every 3s tick
+
+    async function boot() {
+      const meta = await API.get('/api/meta');
+      document.getElementById('b-complaint').innerHTML = meta.complaints.map(c =>
+        `<option value="${c.code}">${esc(c.label)} (${esc(c.department)})</option>`).join('');
+
+      updateQrPass(activeCardUid);
+      liveQueue(renderQueue);
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(`tb-${tab}`).classList.add('active');
+
+      document.getElementById('pane-queue').classList.toggle('hidden', tab !== 'queue');
+      document.getElementById('pane-book').classList.toggle('hidden', tab !== 'book');
+      document.getElementById('pane-history').classList.toggle('hidden', tab !== 'history');
+    }
+
+    function updateQrPass(uid) {
+      activeCardUid = uid;
+      document.getElementById('qr-img').src = `/api/id/qr/${encodeURIComponent(uid)}`;
+      document.getElementById('qr-uid').textContent = uid;
+    }
+
+    function renderQueue(s) {
+      // Match by OUR OWN visit id first (set once we actually check in), then by
+      // card. Never fall back to "whoever is first in the queue" - that would
+      // silently show a different real patient's clinical data as if it were
+      // yours, which is worse than showing nothing.
+      const me = s.queue.find(r => r.id === currentVisitId)
+              || s.queue.find(r => r.card_uid === activeCardUid);
+      if (me) {
+        currentVisitId = me.id;
+        document.getElementById('p-token').textContent = me.token;
+        document.getElementById('p-pos').textContent = `#${me.position}`;
+        document.getElementById('p-eta').textContent = `~${me.wait_minutes} min wait`;
+
+        if (me.card_uid) updateQrPass(me.card_uid);
+
+        const presenceBox = document.getElementById('p-presence');
+        if (me.present) {
+          presenceBox.innerHTML = `<span class="pill ok"><span class="presence-dot active"></span> Wearable Ring Verified in Hall</span>`;
+        } else {
+          presenceBox.innerHTML = `<span class="pill warn"><span class="presence-dot inactive"></span> Marked Away (Tap Ring to Verify)</span>`;
+        }
+
+        if (historyLoadedFor !== currentVisitId) {
+          historyLoadedFor = currentVisitId;
+          loadHistory();
+        }
+      }
+    }
+
+    async function bookAppointment() {
+      const payload = {
+        name: document.getElementById('b-name').value,
+        age: parseInt(document.getElementById('b-age').value) || 30,
+        sex: document.getElementById('b-sex').value,
+        complaint_code: document.getElementById('b-complaint').value,
+        pain_score: parseInt(document.getElementById('b-pain').value) || 0,
+        distance_km: parseFloat(document.getElementById('b-dist').value) || 5,
+        is_pregnant: document.getElementById('b-preg').checked,
+        has_disability: document.getElementById('b-dis').checked,
+        is_fasting: document.getElementById('b-fast').checked,
+        card_uid: activeCardUid,
+        checkin_mode: 'manual'
+      };
+
+      const res = await API.post('/api/checkin', payload);
+      currentVisitId = res.visit.id;   // known immediately, don't wait for the next tick
+      toast(`Appointment Booked! Token: ${res.visit.token}`, 'ok');
+      switchTab('queue');
+    }
+
+    async function loadHistory() {
+      try {
+        const rec = await API.get('/api/patient/' + currentVisitId);
+        const v = rec.visit;
+        const meds = v.prescription || [];
+        // Only ever show what the doctor actually recorded. Inventing a
+        // diagnosis or medicines here would show a real patient a
+        // prescription that was never written for them.
+        let html = `
+          <div class="rx-card">
+            <div class="rx-header">Visit #${esc(v.token)} &middot; ${esc(v.seen_by || 'Not yet seen by a doctor')}</div>
+            <div class="rx-meta" style="margin-bottom:8px"><b>Diagnosis:</b> ${esc(v.diagnosis || 'Not yet recorded - awaiting consultation')}</div>
+            <div class="rx-meta"><b>Prescribed Medicines:</b></div>
+            <div style="margin-top:6px">
+              ${meds.length
+                ? meds.map(m => `<span class="tag" style="margin:2px;display:inline-block">💊 ${esc(m.drug)} (${esc(m.dose)} - ${esc(m.duration)})</span>`).join('')
+                : '<span class="rx-meta">No medicines prescribed yet.</span>'}
+            </div>
+            ${v.advice ? `<div class="rx-meta" style="margin-top:8px"><b>Doctor Advice:</b> ${esc(v.advice)}</div>` : ''}
+          </div>
+        `;
+        document.getElementById('rx-list').innerHTML = html;
+      } catch (e) {
+        document.getElementById('rx-list').innerHTML = '<div class="empty">No medical history found yet - check in first.</div>';
+      }
+    }
+
+    boot();
+  </script>
+</body>
+</html>

@@ -3,160 +3,171 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Staff Dashboard - AarogyaQ</title>
+  <title>Staff Queue Control Center - AarogyaQ</title>
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
   <div id="nav"></div>
+  
   <div class="wrap">
-
-    <div class="grid four" style="margin-bottom:18px">
-      <div class="card stat"><div class="big" id="s-waiting">-</div><div class="lbl">Waiting</div></div>
-      <div class="card stat"><div class="big" id="s-avg">-</div><div class="lbl">Avg wait</div></div>
-      <div class="card stat"><div class="big" id="s-max">-</div><div class="lbl">Longest wait</div></div>
-      <div class="card stat"><div class="big" id="s-nfc">-</div><div class="lbl">NFC check-ins</div></div>
+    
+    <!-- Top Summary & Control Bar -->
+    <div class="grid four" style="margin-bottom:20px">
+      <div class="stat card">
+        <div class="big" id="st-waiting">0</div>
+        <div class="lbl">Waiting in Queue</div>
+      </div>
+      <div class="stat card">
+        <div class="big" id="st-avgwait" style="color:var(--accent-light)">0m</div>
+        <div class="lbl">Avg Estimated Wait</div>
+      </div>
+      <div class="stat card">
+        <div class="big" id="st-docs" style="color:var(--ok)">2</div>
+        <div class="lbl">Active Consultation Doctors</div>
+      </div>
+      <div class="stat card">
+        <div class="big" id="st-maxwait" style="color:var(--warn)">0m</div>
+        <div class="lbl">Max Wait Time</div>
+      </div>
     </div>
 
     <div class="grid side">
-      <div class="card">
-        <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:6px">
-          <h2 style="margin:0">Live queue</h2>
-          <span class="tag">ordered by priority, not arrival</span>
-          <div style="margin-left:auto" class="toggle">
-            <label class="switch" style="margin:0">
-              <input type="checkbox" id="nfctoggle" checked>
-              <span class="slider"></span>
-            </label>
-            <span>NFC presence tracking</span>
-          </div>
-        </div>
-        <p class="sub">Priority = 10 x urgency + vulnerability + waiting time. Staff can override at any time.</p>
 
-        <div class="btnrow" style="margin-top:0;margin-bottom:16px">
-          <button class="primary" onclick="callNext()">Call next patient</button>
-          <label style="margin:0;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px">
-            Doctors
-            <input type="number" id="docs" min="1" max="12" value="2" style="width:64px;padding:7px"
-                   onchange="setDocs(this.value)">
-          </label>
-          <button class="sm" onclick="API.post('/api/demo/reset').then(()=>toast('Demo queue reset'))">Reset demo</button>
-        </div>
+      <!-- Queue Table -->
+      <div class="card glow">
+        <h2>
+          Live OPD Queue (Priority Order)
+          <button class="sm primary" onclick="callNext()">📢 Call Next Patient</button>
+        </h2>
+        <p class="sub">Dynamic queue continuously updated by Urgency (10x), Vulnerability points, and Aging rate (1pt/6min).</p>
 
-        <div id="consult"></div>
-        <div id="queue"></div>
+        <div id="queue-list" style="margin-top:14px"></div>
       </div>
 
+      <!-- Staff Controls & Override -->
       <div>
         <div class="card" style="margin-bottom:18px">
-          <h2>NFC / RFID tap feed</h2>
-          <p class="sub">Every reader touch across the hospital, live.</p>
-          <div class="taplog" id="taps"></div>
+          <h2>Doctor Capacity Settings</h2>
+          <p class="sub">Adjust available active doctors to instantly re-simulate ETAs.</p>
+          <div class="btnrow" style="margin-top:10px">
+            <button class="sm" id="doc-1" onclick="setDoctors(1)">1 Doctor</button>
+            <button class="sm primary" id="doc-2" onclick="setDoctors(2)">2 Doctors</button>
+            <button class="sm" id="doc-4" onclick="setDoctors(4)">4 Doctors</button>
+          </div>
         </div>
+
         <div class="card">
-          <h2>Presence</h2>
-          <p class="sub">Patients whose wristband has not been seen recently.</p>
-          <div id="absent"></div>
+          <h2>Manual Priority Override</h2>
+          <p class="sub">Boost a patient's queue position for clinical staff overrides.</p>
+          
+          <label for="boost-patient">Select Patient</label>
+          <select id="boost-patient"></select>
+
+          <label for="boost-points">Boost Priority Points</label>
+          <input type="number" id="boost-points" value="15" min="5" max="50">
+
+          <label for="boost-note">Override Reason Note</label>
+          <input id="boost-note" value="Staff Priority Override">
+
+          <button class="primary" style="width:100%;margin-top:16px" onclick="applyBoost()">
+            Apply Priority Boost
+          </button>
         </div>
       </div>
+
     </div>
+
   </div>
 
   <script src="/static/js/common.js"></script>
   <script>
     document.getElementById('nav').innerHTML = topbar('dashboard.html');
+    let currentSnap = null;
 
-    let latest = null;
-
-    function urgencyPill(r) {
-      return `<span class="pill u${r.urgency}">${r.urgency_label}</span>`;
+    async function boot() {
+      liveQueue(render);
     }
 
-    function rowHtml(r) {
-      const b = r.breakdown;
-      const flags = (r.red_flags || []).map(f => `<span class="tag" style="color:#fecaca">${esc(f)}</span>`).join(' ');
-      const vuln = (r.vulnerability_reasons || []).map(f => `<span class="tag">${esc(f)}</span>`).join(' ');
-      const nfcTag = r.checkin_mode === 'nfc'
-        ? `<span class="pill nfc">NFC ${esc(r.card_uid || '')}</span>` : '';
-      const zone = r.last_zone ? `<span class="tag">last seen: ${esc(r.last_zone)}</span>` : '';
-      const absent = (!r.present && latest && latest.nfc_enabled);
+    function render(s) {
+      currentSnap = s;
+      document.getElementById('st-waiting').textContent = s.stats.waiting || 0;
+      document.getElementById('st-avgwait').textContent = mins(s.stats.avg_wait || 0);
+      document.getElementById('st-maxwait').textContent = mins(s.stats.max_wait || 0);
+      document.getElementById('st-docs').textContent = s.doctors || 2;
 
-      return `<div class="qrow u${r.urgency} ${absent ? 'absent' : ''}" data-id="${r.id}">
-        <div class="pos">${absent ? '--' : r.position}</div>
-        <div>
-          <div class="qname">${esc(r.name)} <span class="tag">${esc(r.token)}</span> ${nfcTag}</div>
-          <div class="qmeta">${esc(r.complaint_label)} &middot; ${esc(r.department)} &middot; ${r.age}y ${esc(r.sex)}
-            &middot; est. ${r.service_minutes} min consult</div>
-          <div class="qmeta" style="margin-top:5px">${flags} ${vuln} ${zone}
-            ${absent ? '<span class="tag" style="color:var(--warn)">NOT PRESENT - parked</span>' : ''}</div>
+      // Update doctor buttons
+      [1, 2, 4].forEach(d => {
+        const btn = document.getElementById(`doc-${d}`);
+        if (btn) btn.className = d === s.doctors ? 'sm primary' : 'sm';
+      });
+
+      // Render Queue Items
+      const list = document.getElementById('queue-list');
+      if (!s.queue || !s.queue.length) {
+        list.innerHTML = '<div class="empty">Queue is currently empty.</div>';
+        return;
+      }
+
+      list.innerHTML = s.queue.map(r => `
+        <div class="qrow u${r.urgency} ${r.present ? '' : 'absent'}">
+          <div class="pos">#${r.position}</div>
+          <div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span class="presence-dot ${r.present ? 'active' : 'inactive'}" title="${r.present ? 'Physically Verified' : 'Marked Away'}"></span>
+              <span class="qname">${esc(r.name)}</span>
+              <span class="tag">${esc(r.token)}</span>
+              <span class="pill u${r.urgency}">${r.urgency_label}</span>
+              ${r.card_uid ? `<span class="pill nfc">${esc(r.card_uid)}</span>` : ''}
+            </div>
+            <div class="qmeta">${esc(r.complaint_label)} &middot; ${r.age}y ${esc(r.sex)} &middot; Score: <b>${r.priority}</b> (U:${r.breakdown.urgency_points} + V:${r.breakdown.vulnerability_points} + W:${r.breakdown.waiting_points})</div>
+          </div>
+          <div class="eta">
+            <div class="m">~${r.wait_minutes}m</div>
+            <div class="u">ETA: ${clock(r.eta)}</div>
+          </div>
+          <div style="text-align:center">
+            <span class="pill ${r.present ? 'ok' : 'warn'}">${r.present ? 'Present' : 'Away'}</span>
+          </div>
+          <div class="qactions">
+            <button class="sm danger" onclick="markNoShow(${r.id})">Absent</button>
+          </div>
         </div>
-        <div>${urgencyPill(r)}
-          <div class="qmeta mono" style="margin-top:5px" title="urgency + vulnerability + waiting">
-            ${b.urgency_points} + ${b.vulnerability_points} + ${b.waiting_points}${b.manual_points ? ' + ' + b.manual_points : ''}
-            = <b>${b.total}</b></div>
-        </div>
-        <div class="qmeta">waited<br><b style="font-size:15px;color:var(--ink)">${r.waited_minutes} min</b></div>
-        <div class="eta"><div class="m">${r.wait_minutes}</div><div class="u">min to go</div></div>
-        <div class="qactions">
-          <button class="sm ok" onclick="startConsult(${r.id})">See now</button>
-          <button class="sm" onclick="boost(${r.id})" title="Manual staff override">Boost</button>
-          <button class="sm danger" onclick="noShow(${r.id})">No-show</button>
-        </div>
-      </div>`;
-    }
+      `).join('');
 
-    function render(snap) {
-      latest = snap;
-      document.getElementById('s-waiting').textContent = snap.stats.waiting;
-      document.getElementById('s-avg').textContent = snap.stats.avg_wait + 'm';
-      document.getElementById('s-max').textContent = snap.stats.max_wait + 'm';
-      document.getElementById('s-nfc').textContent = snap.nfc.nfc_checkins + '/' + snap.nfc.total_checkins;
-      document.getElementById('docs').value = snap.doctors;
-      document.getElementById('nfctoggle').checked = snap.nfc_enabled;
-
-      const present = snap.queue.filter(r => r.present || !snap.nfc_enabled);
-      const away = snap.queue.filter(r => !r.present && snap.nfc_enabled);
-      document.getElementById('queue').innerHTML =
-        snap.queue.length ? present.map(rowHtml).join('') + away.map(rowHtml).join('')
-                          : '<div class="empty">Queue is empty. Check a patient in from the kiosk.</div>';
-
-      document.getElementById('consult').innerHTML = snap.in_consult.length
-        ? snap.in_consult.map(v => `<div class="banner info">
-            <b>In consultation:</b> ${esc(v.name)} (${esc(v.token)}) - ${esc(v.complaint_label)}
-            <button class="sm ok" style="margin-left:auto" onclick="done(${v.id})">Mark done</button></div>`).join('')
-        : '';
-
-      document.getElementById('taps').innerHTML = snap.taps.length
-        ? snap.taps.map(t => `<div class="tapitem">
-            <span>&#128225;</span>
-            <div><b>${esc(t.card_name || t.uid)}</b> at <b>${esc(t.zone_label)}</b>
-              <div class="qmeta">${esc(t.note || '')} ${t.token ? '&middot; ' + esc(t.token) : ''}</div></div>
-            <span class="t">${clock(t.at)}</span></div>`).join('')
-        : '<div class="empty">No taps yet.</div>';
-
-      document.getElementById('absent').innerHTML = away.length
-        ? away.map(r => `<div class="tapitem" style="border-left-color:var(--warn)">
-            <div><b>${esc(r.name)}</b> (${esc(r.token)})
-            <div class="qmeta">parked - not detected in hospital</div></div></div>`).join('')
-        : '<div class="empty" style="padding:18px">All waiting patients present.</div>';
+      // Populate boost dropdown
+      const sel = document.getElementById('boost-patient');
+      sel.innerHTML = s.queue.map(r => `<option value="${r.id}">#${r.position} - ${esc(r.name)} (${esc(r.token)})</option>`).join('');
     }
 
     async function callNext() {
       const res = await API.post('/api/call-next');
-      if (res.called) toast(`Now serving ${res.called.name} (${res.called.token})`, 'ok');
-      else toast('Nobody available to call', 'err');
+      if (res.called) {
+        toast(`Called Next Patient: ${res.called.name} (${res.called.token})`, 'ok');
+      } else {
+        toast('No patients waiting in queue', 'info');
+      }
     }
-    async function startConsult(id) { await API.post('/api/boost/' + id, { points: 999, note: 'Called by staff' }); await API.post('/api/call-next'); }
-    async function done(id) { await API.post('/api/complete/' + id); toast('Consultation completed', 'ok'); }
-    async function boost(id) { await API.post('/api/boost/' + id, { points: 15, note: 'Staff override' }); toast('Priority boosted', 'info'); }
-    async function noShow(id) { await API.post('/api/no-show/' + id); toast('Marked no-show', 'err'); }
-    async function setDocs(v) { await API.post('/api/doctors', { count: +v }); }
 
-    document.getElementById('nfctoggle').addEventListener('change', async (e) => {
-      await API.post('/api/config/nfc', { enabled: e.target.checked });
-      toast(e.target.checked ? 'NFC presence tracking ON' : 'NFC OFF - system behaves like Round 1', 'nfc');
-    });
+    async function setDoctors(count) {
+      await API.post('/api/doctors', { count });
+      toast(`Active Doctors updated to ${count}`, 'ok');
+    }
 
-    liveQueue(render);
+    async function applyBoost() {
+      const id = parseInt(document.getElementById('boost-patient').value);
+      const points = parseFloat(document.getElementById('boost-points').value) || 15;
+      const note = document.getElementById('boost-note').value;
+      if (!id) return;
+      await API.post('/api/boost/' + id, { points, note });
+      toast('Priority boost applied', 'ok');
+    }
+
+    async function markNoShow(id) {
+      await API.post('/api/no-show/' + id);
+      toast('Patient marked absent', 'info');
+    }
+
+    boot();
   </script>
 </body>
 </html>

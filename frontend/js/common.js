@@ -1,4 +1,4 @@
-// Shared helpers: REST wrappers, the live queue socket, and the nav bar.
+// TriageFlow - Shared Client Logic, Auth State, WebSocket, and Navigation
 
 const API = {
   async get(path) {
@@ -17,11 +17,30 @@ const API = {
   },
 };
 
-// Single WebSocket, auto-reconnecting. Every screen renders from the same
-// snapshot, so the kiosk, the patient phone and the dashboard can never
-// disagree about the queue.
-// opts: {role: 'patient', visit: <id>} makes the server send ~160 bytes instead
-// of the full 13 KB queue - it comes straight off the patient's data pack.
+// Auth State Management
+const AUTH = {
+  getRole() {
+    return localStorage.getItem('triageflow_role') || null;
+  },
+  getUser() {
+    const raw = localStorage.getItem('triageflow_user');
+    return raw ? JSON.parse(raw) : null;
+  },
+  login(role, user) {
+    localStorage.setItem('triageflow_role', role);
+    localStorage.setItem('triageflow_user', JSON.stringify(user));
+    if (role === 'doctor') location.href = '/doctor.html';
+    else if (role === 'staff') location.href = '/dashboard.html';
+    else if (role === 'patient') location.href = '/patient.html';
+  },
+  logout() {
+    localStorage.removeItem('triageflow_role');
+    localStorage.removeItem('triageflow_user');
+    location.href = '/index.html';
+  }
+};
+
+// Single WebSocket, auto-reconnecting.
 function liveQueue(onSnapshot, opts) {
   let ws;
   let retry = 800;
@@ -44,19 +63,13 @@ function liveQueue(onSnapshot, opts) {
   open();
   return {
     close: () => ws && ws.close(),
-    // Switch to the slim patient feed once we know which visit is theirs.
     asPatient: (visit) => { current = { role: 'patient', visit }; ws && ws.close(); },
   };
 }
 
-// --- truth badge -----------------------------------------------------------
-// The rule: never show stale data as if it were current. If we have not heard
-// from the server recently, every screen must say so, plainly, without being
-// asked. A number with an unknown age is not information, it is a guess.
 const TRUTH = { lastMessageAt: 0, connected: false, version: null };
-
-const FRESH_MS = 6000;    // within one broadcast cycle plus slack
-const STALE_MS = 20000;   // beyond this we are openly unsure
+const FRESH_MS = 6000;
+const STALE_MS = 20000;
 
 function markFresh(version) {
   TRUTH.lastMessageAt = Date.now();
@@ -76,9 +89,6 @@ function truthAge() {
 
 function truthState() {
   const age = truthAge();
-  // A CONFIRMED failure downgrades immediately. Waiting out a timeout before
-  // admitting we are disconnected would mean showing "LIVE" over data we
-  // already know we cannot vouch for.
   if (!TRUTH.connected) return age > FRESH_MS ? 'offline' : 'stale';
   if (age > STALE_MS) return 'stale';
   if (age > FRESH_MS) return 'lagging';
@@ -113,29 +123,55 @@ function paintTruth() {
 
 setInterval(paintTruth, 1000);
 
-const NAV = [
-  ['index.html', 'Home'],
-  ['kiosk.html', 'Kiosk'],
-  ['status.html', 'Where am I?'],
-  ['doctor.html', 'Doctor'],
-  ['station.html', 'Stations'],
-  ['dashboard.html', 'Staff'],
-  ['nfc.html', 'NFC / RFID'],
-  ['resilience.html', 'Silicon'],
-  ['budget.html', 'API Budget'],
-  ['compare.html', 'Before / After'],
-];
-
 function topbar(active) {
-  const links = NAV.map(([href, label]) =>
+  const role = AUTH.getRole();
+  const user = AUTH.getUser();
+  
+  let navItems = [
+    ['index.html', 'Home'],
+    ['doctor.html', 'Doctor Console'],
+    ['dashboard.html', 'Staff Desk'],
+    ['station.html', 'Workstations'],
+  ];
+
+  if (role === 'doctor') {
+    navItems = [
+      ['doctor.html', 'Doctor Console'],
+      ['station.html', 'Workstations'],
+      ['dashboard.html', 'Staff Queue'],
+    ];
+  } else if (role === 'staff') {
+    navItems = [
+      ['dashboard.html', 'Staff Dashboard'],
+      ['station.html', 'Diagnostic Desks'],
+      ['nfc.html', 'Hardware Simulator'],
+    ];
+  }
+
+  const links = navItems.map(([href, label]) =>
     `<a href="${href}" class="${href === active ? 'active' : ''}">${label}</a>`).join('');
+
+  let userChip = '';
+  if (user) {
+    const name = user.name || user.email || 'User';
+    const roleLbl = role === 'doctor' ? 'Doctor' : 'Staff';
+    userChip = `
+      <div class="user-profile-chip">
+        <div class="user-avatar">${name.charAt(0).toUpperCase()}</div>
+        <div><b>${esc(name)}</b> <span class="pill ok" style="font-size:9px">${roleLbl}</span></div>
+        <button class="sm" onclick="AUTH.logout()" style="margin-left:6px;padding:3px 8px;font-size:11px">Logout</button>
+      </div>`;
+  } else {
+    userChip = `<button class="sm primary" onclick="location.href='#login-section'" style="margin-left:12px">Login Portal</button>`;
+  }
+
   return `<div class="topbar">
-      <div>
-        <div class="brand">Aarogya<span>Q</span></div>
-        <div class="tagline">AI triage &amp; dynamic OPD queue</div>
-      </div>
-      <span id="livedot" style="font-size:12px;color:var(--muted)">● connecting</span>
-      <nav>${links}</nav>
+      <a href="/index.html" class="brand">Triage<span>Flow</span> <span class="brand-badge">Healthcare</span></a>
+      <span id="livedot" style="font-size:12px;color:var(--muted);margin-left:8px">● connecting</span>
+      <nav>
+        ${links}
+        ${userChip}
+      </nav>
     </div>`;
 }
 
@@ -159,14 +195,22 @@ function toast(msg, kind = 'info') {
   if (!box) {
     box = document.createElement('div');
     box.id = 'toastbox';
-    box.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:200;display:flex;flex-direction:column;gap:9px';
+    box.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:300;display:flex;flex-direction:column;gap:10px';
     document.body.appendChild(box);
   }
   const colors = { info: 'var(--accent)', ok: 'var(--ok)', nfc: 'var(--nfc)', err: 'var(--danger)' };
   const t = document.createElement('div');
-  t.style.cssText = `background:var(--panel);border:1px solid var(--line);border-left:4px solid ${colors[kind] || colors.info};
-    padding:12px 16px;border-radius:10px;font-size:14px;max-width:340px;box-shadow:0 8px 24px rgba(0,0,0,.4)`;
+  t.style.cssText = `background:var(--panel-solid);border:1px solid var(--line-bright);border-left:4px solid ${colors[kind] || colors.info};
+    padding:14px 18px;border-radius:12px;font-size:14px;max-width:360px;box-shadow:0 12px 30px rgba(0,0,0,0.6);backdrop-filter:blur(10px)`;
   t.textContent = msg;
   box.appendChild(t);
   setTimeout(() => t.remove(), 3800);
+}
+
+function simulatedLogin(role, method) {
+  const emailInput = document.getElementById(role === 'doctor' ? 'doc-email' : 'staff-email');
+  const email = (emailInput && emailInput.value) ? emailInput.value : `${role}@triageflow.hospital`;
+  const name = method === 'google' ? `Google User (${role.toUpperCase()})` : (role === 'doctor' ? 'Dr. On Duty' : 'Hospital Admin');
+  
+  AUTH.login(role, { name, email, role, method });
 }

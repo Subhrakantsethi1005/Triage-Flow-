@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 COST = {
     "nfc_reader": 1000,      # USB HID RFID/NFC reader
     "tablet_kiosk": 10000,   # Android tablet + stand
-    "nfc_card": 25,          # PVC card with an IC
+    "nfc_ring": 35,          # Reusable silicone NFC smart ring
     "paper_qr_card": 0.20,   # printed on the OPD card the hospital already prints
     "recycled_phone": 0,     # donated / retired handset
     "sms": 0.15,             # per message
@@ -92,9 +92,9 @@ TIERS: dict[int, Tier] = {
         subtitle="The Round 1 NFC build, when chips are available.",
         new_chips=7,
         hardware_inr=7 * COST["nfc_reader"] + COST["tablet_kiosk"],
-        per_patient_inr=COST["nfc_card"],
+        per_patient_inr=COST["nfc_ring"],
         zones=["KIOSK", "TRIAGE", "WAITING", "DOCTOR", "PHARMACY", "LAB", "EXIT"],
-        channels=["NFC card tap", "RFID wristband", "Printed QR", "SMS / USSD"],
+        channels=["NFC smart ring tap", "RFID wristband", "Printed QR", "SMS / USSD"],
         gains=[
             "Continuous presence across the whole hospital",
             "Ground-truth timings at every stage feed the service-time model",
