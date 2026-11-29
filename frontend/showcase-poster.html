@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Triage Flow — Showcase Poster</title>
+<style>
+  :root{
+    --bg:#0a1a2f; --panel:#10233c; --panel2:#152b48; --line:rgba(120,170,220,.18);
+    --ink:#eaf2fb; --mut:#9fb4cc; --mut2:#7b92ad;
+    --cyan:#2bd4ee; --cyan2:#38bdf8; --orange:#f59e0b; --red:#f4556b; --green:#22c58a; --amber:#f0a93b;
+    --font:"Inter","Segoe UI",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:var(--font);background:#06111f;display:flex;flex-direction:column;align-items:center;
+    padding:26px 14px;color:var(--ink);-webkit-font-smoothing:antialiased;}
+  .toolbar{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;justify-content:center;}
+  .toolbar button{font:700 13px var(--font);padding:11px 22px;border-radius:999px;border:1px solid rgba(120,170,220,.3);
+    background:rgba(43,212,238,.12);color:#cdeefb;cursor:pointer;}
+  .toolbar button.go{background:linear-gradient(135deg,#2bd4ee,#2b7fee);border:none;color:#06121f;}
+  .toolbar .hint{color:#8fa6bf;font-size:12px;align-self:center;max-width:520px;}
+
+  .sheet{width:100%;max-width:1480px;aspect-ratio:1.414/1;background:var(--bg);
+    background-image:radial-gradient(1200px 700px at 50% -15%,#143256,#0a1a2f 70%);
+    border-radius:12px;box-shadow:0 40px 100px rgba(0,0,0,.6);overflow:hidden;padding:20px 22px;
+    display:flex;flex-direction:column;gap:12px;}
+
+  /* header */
+  .hdr{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:16px;
+    background:linear-gradient(90deg,#0d2138,#10233c 40%,#0d2238);border:1px solid var(--line);border-radius:12px;padding:12px 18px;}
+  .logo{display:flex;align-items:center;gap:10px;}
+  .logo .mark{width:46px;height:46px;border-radius:10px;background:#fff;color:#7a1f1f;display:grid;place-items:center;
+    font:900 22px Georgia,serif;}
+  .logo .lt{font-size:9.5px;line-height:1.25;color:var(--mut);font-weight:600;max-width:120px;}
+  .logo .lt b{color:var(--ink);font-size:11px;display:block;}
+  .ttl{text-align:center;}
+  .ttl h1{margin:0;font-size:46px;font-weight:900;letter-spacing:1px;line-height:.9;}
+  .ttl h1 .f{color:var(--cyan);}
+  .ttl .sub{margin-top:6px;font-size:11px;letter-spacing:3px;color:var(--cyan2);font-weight:700;}
+  .team{background:rgba(6,18,33,.6);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:210px;}
+  .team .tl{font-size:9px;letter-spacing:2px;color:var(--cyan);font-weight:800;margin-bottom:6px;}
+  .team .mrow{display:flex;justify-content:space-between;gap:12px;font-size:11.5px;padding:1.5px 0;}
+  .team .mrow .nm{color:var(--ink);font-weight:600;}
+  .team .mrow .rn{color:var(--mut2);font-variant-numeric:tabular-nums;}
+
+  /* tagline */
+  .tag{background:#102844;border:1px solid var(--line);
+    border-left:4px solid var(--cyan);border-radius:10px;padding:11px 18px;display:flex;align-items:center;gap:14px;}
+  .tag .big{font-size:17px;font-weight:800;color:var(--ink);white-space:nowrap;}
+  .tag .big em{color:var(--red);font-style:italic;font-family:Georgia,serif;}
+  .tag .sm{font-size:12px;color:var(--mut);line-height:1.4;}
+
+  /* main */
+  .main{flex:1;display:grid;grid-template-columns:0.9fr 2fr;gap:12px;min-height:0;}
+  .col{display:flex;flex-direction:column;gap:12px;min-height:0;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 15px;}
+  .ch{display:flex;align-items:center;gap:8px;margin-bottom:10px;}
+  .ch .ic{width:24px;height:24px;border-radius:7px;background:rgba(43,212,238,.16);color:var(--cyan);
+    display:grid;place-items:center;font-size:13px;flex-shrink:0;}
+  .ch h2{margin:0;font-size:13px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:var(--ink);}
+
+  /* before/after */
+  .row-lbl{font-size:10.5px;color:var(--mut);font-weight:700;margin:2px 0 5px;}
+  .prow{display:flex;gap:5px;align-items:center;margin-bottom:8px;flex-wrap:nowrap;}
+  .person{width:23px;height:23px;flex-shrink:0;}
+  .person.red{color:var(--red);} .person.amber{color:var(--amber);} .person.green{color:var(--green);}
+  .cp-note{font-size:9.5px;color:var(--red);font-weight:700;font-style:italic;margin-left:4px;}
+  .bars{margin-top:10px;border-top:1px solid var(--line);padding-top:10px;}
+  .bars .t{font-size:9.5px;color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;}
+  .bar{display:flex;align-items:center;gap:8px;margin-bottom:7px;}
+  .bar .bl{font-size:10px;color:var(--mut);width:88px;flex-shrink:0;line-height:1.2;}
+  .bar .fill{height:20px;border-radius:5px;display:flex;align-items:center;justify-content:flex-end;padding-right:7px;
+    font-size:11px;font-weight:800;color:#06121f;}
+  .bar .fill.red{background:linear-gradient(90deg,#b23048,#f4556b);color:#fff;}
+  .bar .fill.green{background:linear-gradient(90deg,#15936a,#22c58a);}
+  .cut{display:flex;align-items:baseline;gap:8px;margin-top:4px;}
+  .cut .big{font-size:30px;font-weight:900;color:var(--green);letter-spacing:-1px;}
+  .cut .sm{font-size:10.5px;color:var(--mut);}
+
+  /* how it works */
+  .step{display:flex;gap:10px;margin-bottom:9px;}
+  .step .n{width:22px;height:22px;border-radius:6px;background:rgba(43,212,238,.16);color:var(--cyan);
+    font-weight:800;font-size:12px;display:grid;place-items:center;flex-shrink:0;}
+  .step .tx b{font-size:12px;color:var(--ink);display:block;line-height:1.3;}
+  .step .tx span{font-size:10.5px;color:var(--mut);line-height:1.3;}
+  .step .tx .f{font-family:Consolas,monospace;color:var(--cyan2);}
+
+  /* numbers */
+  .nums{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;}
+  .nt{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:10px 8px;text-align:center;}
+  .nt .v{font-size:21px;font-weight:900;letter-spacing:-.5px;line-height:1;}
+  .nt .v.c{color:var(--cyan);} .nt .v.r{color:var(--red);} .nt .v.g{color:var(--green);}
+  .nt .k{font-size:8.6px;color:var(--mut);margin-top:5px;line-height:1.25;font-weight:600;}
+
+  /* BMC */
+  .bmc-h{display:flex;align-items:baseline;gap:10px;margin-bottom:2px;}
+  .bmc-h h2{margin:0;font-size:15px;font-weight:900;letter-spacing:.5px;color:var(--ink);}
+  .bmc-h span{font-size:10.5px;color:var(--mut);font-style:italic;}
+  .bmc{flex:1;display:grid;gap:9px;min-height:0;
+    grid-template-columns:repeat(5,1fr);grid-template-rows:auto auto;
+    grid-template-areas:"kp ka vp cr cs" "kp kr vp ch cs";}
+  .b{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 11px;min-height:0;overflow:hidden;}
+  .b .bh{display:flex;align-items:center;gap:7px;margin-bottom:7px;}
+  .b .bn{width:20px;height:20px;border-radius:6px;background:var(--orange);color:#1a1205;font-weight:800;font-size:10px;
+    display:grid;place-items:center;flex-shrink:0;}
+  .b h3{margin:0;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--ink);line-height:1.1;}
+  .b ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px;}
+  .b li{font-size:9.8px;line-height:1.3;color:var(--mut);padding-left:9px;position:relative;}
+  .b li::before{content:"";position:absolute;left:0;top:5px;width:4px;height:4px;border-radius:50%;background:var(--cyan);}
+  .b li b{color:var(--ink);font-weight:700;}
+  .kp{grid-area:kp}.ka{grid-area:ka}.kr{grid-area:kr}.cr{grid-area:cr}.ch{grid-area:ch}.cs{grid-area:cs}
+  .vp{grid-area:vp;background:linear-gradient(170deg,#15314f,#102a46);border:1.5px solid var(--red);}
+  .vp .bn{background:var(--red);color:#fff;} .vp li::before{background:var(--red);} .vp li{font-size:10px;}
+  .cs .flow{margin-top:8px;display:flex;flex-direction:column;gap:3px;}
+  .cs .flow .fx{font-size:9px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:4px 7px;}
+  .cs .flow .fx b{color:var(--cyan);} .cs .flow .ar{text-align:center;color:var(--mut2);font-size:8px;line-height:.6;}
+
+  /* tables */
+  .tables{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+  table{width:100%;border-collapse:collapse;font-size:9.6px;}
+  table .th{font-size:9px;text-transform:uppercase;letter-spacing:.4px;color:var(--mut2);font-weight:700;}
+  td{padding:3.5px 6px;border-bottom:1px solid rgba(120,170,220,.1);color:var(--mut);}
+  td.r{text-align:right;color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums;}
+  tr.tot td{color:var(--ink);font-weight:800;border-top:1px solid var(--line);}
+  .rev td.r{color:var(--green);}
+  .be{margin-top:8px;display:flex;align-items:center;justify-content:space-around;gap:8px;
+    background:linear-gradient(90deg,#0d2a20,#0e2238);border:1px solid var(--line);border-radius:9px;padding:9px 10px;}
+  .be .x{text-align:center;} .be .x .v{font-size:17px;font-weight:900;line-height:1;}
+  .be .x .v.g{color:var(--green);} .be .x .v.c{color:var(--cyan);}
+  .be .x .k{font-size:8px;color:var(--mut);margin-top:3px;line-height:1.2;}
+  .be .op{font-size:16px;color:var(--mut2);font-weight:800;}
+
+  .foot{font-size:8px;color:var(--mut2);line-height:1.4;padding-top:2px;}
+
+  @media print{
+    @page{size:A3 landscape;margin:0;}
+    html,body{width:420mm;height:297mm;margin:0;padding:0;background:#06111f;}
+    .toolbar{display:none;}
+    .sheet{max-width:none;width:420mm;height:297mm;aspect-ratio:auto;border-radius:0;box-shadow:none;}
+  }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <button class="go" onclick="window.print()">🖨 Print / Save as PDF (A3 Landscape)</button>
+  <span class="hint">Print dialog: Paper <b>A3</b> · Layout <b>Landscape</b> · Margins <b>None</b> · tick <b>Background graphics</b>.</span>
+</div>
+
+<!-- reusable person icon -->
+<svg width="0" height="0" style="position:absolute"><symbol id="person" viewBox="0 0 24 24"><path fill="currentColor" d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-5 0-9 2.7-9 6.5V22h18v-1.5C21 16.7 17 14 12 14z"/></symbol></svg>
+
+<div class="sheet">
+
+  <!-- HEADER -->
+  <div class="hdr">
+    <div class="logo">
+      <div class="mark">ti</div>
+      <div class="lt"><b>Thapar Institute</b>of Engineering &amp; Technology<br>(Deemed to be University)</div>
+    </div>
+    <div class="ttl">
+      <h1>TRIAGE <span class="f">FLOW</span></h1>
+      <div class="sub">AI TRIAGE • PHONE-FIRST CHECK-IN • DYNAMIC OPD QUEUE</div>
+    </div>
+    <div class="team">
+      <div class="tl">TEAM</div>
+      <div class="mrow"><span class="nm">Subhrakant Sethi</span><span class="rn">7024000033</span></div>
+      <div class="mrow"><span class="nm">Ayush Singh</span><span class="rn">7024000024</span></div>
+      <div class="mrow"><span class="nm">Abhaditya Sogi</span><span class="rn">7024000028</span></div>
+      <div class="mrow"><span class="nm">Pranshu Gupta</span><span class="rn">7024000023</span></div>
+    </div>
+  </div>
+
+  <!-- TAGLINE -->
+  <div class="tag">
+    <div class="big">Indian OPDs see patients in the order they arrive. <em>We see them in the order they need.</em></div>
+    <div class="sm">Rules + AI rank every patient by clinical urgency; the patient's own phone carries them through doctor, lab &amp; pharmacy — sold to state health departments for ≈ ₹8,100 per hospital / month.</div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- LEFT COLUMN -->
+    <div class="col">
+
+      <div class="card">
+        <div class="ch"><div class="ic">⚖️</div><h2>The Queue, Before &amp; After</h2></div>
+        <div class="row-lbl">TODAY — first come, first served</div>
+        <div class="prow">
+          <svg class="person green"><use href="#person"/></svg>
+          <svg class="person green"><use href="#person"/></svg>
+          <svg class="person amber"><use href="#person"/></svg>
+          <svg class="person green"><use href="#person"/></svg>
+          <svg class="person amber"><use href="#person"/></svg>
+          <svg class="person green"><use href="#person"/></svg>
+          <svg class="person red"><use href="#person"/></svg>
+          <span class="cp-note">71y, chest pain — 7th in line</span>
+        </div>
+        <div class="row-lbl">TRIAGE FLOW — sorted by clinical need</div>
+        <div class="prow">
+          <svg class="person red"><use href="#person"/></svg>
+          <svg class="person amber"><use href="#person"/></svg>
+          <svg class="person amber"><use href="#person"/></svg>
+          <svg class="person green"><use href="#person"/></svg>
+          <svg class="person green"><use href="#person"/></svg>
+          <svg class="person green"><use href="#person"/></svg>
+          <svg class="person green"><use href="#person"/></svg>
+        </div>
+        <div class="bars">
+          <div class="t">Average wait for urgent patients (minutes)</div>
+          <div class="bar"><span class="bl">First come,<br>first served</span><div class="fill red" style="width:92%">194</div></div>
+          <div class="bar"><span class="bl">Triage Flow</span><div class="fill green" style="width:24%">47</div></div>
+          <div class="cut"><span class="big">−76%</span><span class="sm">shorter wait for the sickest patients</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="ch"><div class="ic">⚡</div><h2>How It Works</h2></div>
+        <div class="step"><div class="n">1</div><div class="tx"><b>Check in from your phone</b><span>Scan a QR or open the app — check in before you even arrive. Linked to your ABHA ID.</span></div></div>
+        <div class="step"><div class="n">2</div><div class="tx"><b>Red-flag rules have veto</b><span>Chest pain, SpO₂ &lt; 92, BP &lt; 90 → CRITICAL. The AI can't override.</span></div></div>
+        <div class="step"><div class="n">3</div><div class="tx"><b>AI scores everyone else</b><span>Urgency 1–5 from symptoms, vitals and history.</span></div></div>
+        <div class="step"><div class="n">4</div><div class="tx"><b>Live priority — waiting always counts</b><span class="f">Priority = 10 × urgency + vulnerability + wait ÷ 6</span></div></div>
+        <div class="step"><div class="n">5</div><div class="tx"><b>One phone, whole hospital</b><span>Lab, X-ray &amp; pharmacy pull the order when you scan. No re-registering.</span></div></div>
+      </div>
+
+      <div class="card">
+        <div class="ch"><div class="ic">📊</div><h2>By the Numbers</h2></div>
+        <div class="nums">
+          <div class="nt"><div class="v c">₹0</div><div class="k">hardware — runs on phones &amp; PCs the hospital already owns</div></div>
+          <div class="nt"><div class="v r">98.6%</div><div class="k">AUC for spotting critical cases*</div></div>
+          <div class="nt"><div class="v g">90 s</div><div class="k">saved per check-in (phone vs paper form)</div></div>
+          <div class="nt"><div class="v c">₹1,500</div><div class="k">hard monthly cap on SMS spend per hospital</div></div>
+          <div class="nt"><div class="v g">85%</div><div class="k">gross margin on every hospital licence</div></div>
+          <div class="nt"><div class="v c">19.7%</div><div class="k">India health-IT market growth / yr†</div></div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- RIGHT COLUMN -->
+    <div class="col">
+      <div class="bmc-h"><h2>BUSINESS MODEL CANVAS</h2><span>who pays, why they pay, and how the money flows</span></div>
+
+      <div class="bmc">
+        <div class="b kp">
+          <div class="bh"><div class="bn">08</div><h3>Key Partners</h3></div>
+          <ul>
+            <li><b>State health departments</b> — anchor buyer &amp; launch partner</li>
+            <li><b>NHM &amp; ABDM</b> — programme funding and the ABHA health-ID standard</li>
+            <li><b>Government medical college</b> — clinical validation on real patients</li>
+            <li>System integrators already on state IT panels</li>
+            <li>Cloud + SMS / WhatsApp gateways</li>
+          </ul>
+        </div>
+        <div class="b ka">
+          <div class="bh"><div class="bn">07</div><h3>Key Activities</h3></div>
+          <ul>
+            <li>Operate the triage engine &amp; live queue</li>
+            <li>Retrain the AI on real visit timings</li>
+            <li>Review every staff override weekly for clinical safety</li>
+            <li>Sell &amp; onboard: win tenders, train staff</li>
+          </ul>
+        </div>
+        <div class="b kr">
+          <div class="bh"><div class="bn">06</div><h3>Key Resources</h3></div>
+          <ul>
+            <li>Triage engine: red-flag rules + AI (0.93 macro AUC*)</li>
+            <li><b>Phone-first identity</b>: app / QR / ABHA — no hardware to procure</li>
+            <li>ABDM / ABHA integration</li>
+            <li>Team: clinical advisors + engineers</li>
+          </ul>
+        </div>
+        <div class="b vp">
+          <div class="bh"><div class="bn">02</div><h3>Value Propositions</h3></div>
+          <ul>
+            <li><b>Sorted by need, not arrival.</b> The sickest patient is seen first, every time.</li>
+            <li><b>Red-flag veto.</b> Chest pain or SpO₂ &lt; 92 can never be pushed down by the AI.</li>
+            <li><b>One phone, whole hospital.</b> Doctor → lab → X-ray → pharmacy, no re-registering.</li>
+            <li><b>Honest wait times.</b> A range, simulated across every doctor — not position × 15.</li>
+            <li><b>Works on any phone.</b> App, QR or paper token all resolve to the same patient — no hardware.</li>
+            <li><b>A non-decision on price.</b> ≈ 27 paise per visit, paid from money already earmarked.</li>
+          </ul>
+        </div>
+        <div class="b cr">
+          <div class="bh"><div class="bn">04</div><h3>Customer Relationships</h3></div>
+          <ul>
+            <li><b>Hands-on</b>: 2-week on-site setup and staff training</li>
+            <li><b>Proof</b>: monthly impact report to the Medical Superintendent</li>
+            <li><b>Sticky by workflow</b>, not data lock-in — one-click export</li>
+          </ul>
+        </div>
+        <div class="b ch">
+          <div class="bh"><div class="bn">03</div><h3>Channels</h3></div>
+          <ul>
+            <li>GeM listing for direct purchase</li>
+            <li>NHM state budget plan (PIP)</li>
+            <li>Pilot → district → state roll-out</li>
+            <li>Staff web app + patient phone app; alerts by push, SMS &amp; hall screen</li>
+          </ul>
+        </div>
+        <div class="b cs">
+          <div class="bh"><div class="bn">01</div><h3>Customer Segments</h3></div>
+          <ul>
+            <li><b>Buyer</b>: state health departments</li>
+            <li><b>First sites</b>: district &amp; medical-college OPDs (1,000+ patients/day)</li>
+            <li><b>Users</b>: doctors, nurses, reception, lab &amp; pharmacy staff</li>
+            <li><b>Beneficiaries</b>: patients — the sickest seen first</li>
+          </ul>
+          <div class="flow">
+            <div class="fx">PAYS · <b>State health dept</b></div>
+            <div class="ar">▼</div>
+            <div class="fx">RUNS IT · <b>Hospital staff</b></div>
+            <div class="ar">▼</div>
+            <div class="fx">BENEFITS · <b>Patients</b></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tables">
+        <div class="card" style="padding:11px 13px">
+          <div class="ch"><div class="ic" style="background:rgba(244,85,107,.16);color:var(--red)">09</div><h2>Cost Structure <span style="font-weight:500;color:var(--mut2);font-size:9px;text-transform:none;letter-spacing:0">₹ / month</span></h2></div>
+          <table>
+            <tr class="th"><td>Cost item</td><td>Basis</td><td class="r">₹ / month</td></tr>
+            <tr><td>Engineering team (6 people)</td><td>Fixed</td><td class="r">7,20,000</td></tr>
+            <tr><td>Sales, tenders &amp; onboarding</td><td>Fixed</td><td class="r">2,40,000</td></tr>
+            <tr><td>Clinical advisors + ABDM / DPDP compliance</td><td>Fixed</td><td class="r">1,50,000</td></tr>
+            <tr><td>Office, admin &amp; travel</td><td>Fixed</td><td class="r">1,20,000</td></tr>
+            <tr><td>Cloud hosting, security &amp; monitoring</td><td>Fixed</td><td class="r">80,000</td></tr>
+            <tr class="tot"><td>Total fixed cost</td><td></td><td class="r">13,10,000</td></tr>
+            <tr><td>SMS / WhatsApp alerts (4 paise × 30,000 visits)</td><td>Per hospital</td><td class="r">1,200</td></tr>
+            <tr><td>Onboarding &amp; staff training</td><td>Per hospital, once</td><td class="r">20,000</td></tr>
+          </table>
+        </div>
+        <div class="card rev" style="padding:11px 13px">
+          <div class="ch"><div class="ic" style="background:rgba(34,197,138,.16);color:var(--green)">05</div><h2>Revenue Streams <span style="font-weight:500;color:var(--mut2);font-size:9px;text-transform:none;letter-spacing:0">₹ / unit</span></h2></div>
+          <table>
+            <tr class="th"><td>Revenue stream</td><td>Unit</td><td class="r">₹</td></tr>
+            <tr><td>Licence — District hospital (≈ 27 paise/visit)</td><td>Per hospital / mo</td><td class="r">8,100</td></tr>
+            <tr><td>Licence — CHC / sub-district hospital</td><td>Per hospital / mo</td><td class="r">3,000</td></tr>
+            <tr><td>Licence — Medical college hospital</td><td>Per hospital / mo</td><td class="r">20,000</td></tr>
+            <tr><td>Onboarding &amp; training (one-time)</td><td>Per hospital, once</td><td class="r">20,000</td></tr>
+            <tr><td>State command-centre dashboard</td><td>Per state / mo</td><td class="r">1,50,000</td></tr>
+          </table>
+          <div class="be">
+            <div class="x"><div class="v">₹8,100</div><div class="k">in, per hospital/mo</div></div>
+            <div class="op">−</div>
+            <div class="x"><div class="v">₹1,200</div><div class="k">running cost</div></div>
+            <div class="op">=</div>
+            <div class="x"><div class="v g">₹6,900</div><div class="k">kept (85%)</div></div>
+            <div class="op">→</div>
+            <div class="x"><div class="v c">≈190</div><div class="k">hospitals to break even (₹13.1L ÷ ₹6,900)</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="foot">* AUC and wait-time results come from our simulation on synthetic OPD data (262-patient day, same number of doctors); a real-patient validation pilot is next. &nbsp;† IMARC, India healthcare-IT market, 2026–2034. &nbsp;Prices are our proposed pricing; costs are estimates.</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

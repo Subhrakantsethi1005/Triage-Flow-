@@ -20,6 +20,7 @@ from .engine import silicon
 from .engine.taxonomy import BY_CODE, COMPLAINTS, DEPARTMENTS
 from .seed import seed_cards, seed_queue
 from .store import ZONES, now_utc, store
+from . import insights as insights_engine
 
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
 
@@ -146,6 +147,14 @@ def meta() -> dict:
         "tiers": [silicon.budget(i) for i in (0, 1, 2)],
         "models": model_status(),
     }
+
+
+# --------------------------------------------------------------------------
+# Insights: the Learning Loop + Self-Audit (the moat, made visible)
+# --------------------------------------------------------------------------
+@app.get("/api/insights")
+def get_insights() -> dict:
+    return insights_engine.build(store)
 
 
 # --------------------------------------------------------------------------

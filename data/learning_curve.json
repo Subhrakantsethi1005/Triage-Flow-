@@ -1,0 +1,55 @@
+{
+  "holdout_n": 1200,
+  "urgent_in_holdout": 200,
+  "pool_n": 4800,
+  "curve": [
+    {
+      "accuracy": 0.7366666666666667,
+      "critical_recall": 0.755,
+      "under_triaged": 49,
+      "critical_auc": 0.959945,
+      "train_n": 300
+    },
+    {
+      "accuracy": 0.775,
+      "critical_recall": 0.8,
+      "under_triaged": 40,
+      "critical_auc": 0.979235,
+      "train_n": 600
+    },
+    {
+      "accuracy": 0.8066666666666666,
+      "critical_recall": 0.82,
+      "under_triaged": 36,
+      "critical_auc": 0.984045,
+      "train_n": 1200
+    },
+    {
+      "accuracy": 0.8441666666666666,
+      "critical_recall": 0.89,
+      "under_triaged": 22,
+      "critical_auc": 0.98824,
+      "train_n": 2400
+    },
+    {
+      "accuracy": 0.8441666666666666,
+      "critical_recall": 0.905,
+      "under_triaged": 19,
+      "critical_auc": 0.988045,
+      "train_n": 3600
+    },
+    {
+      "accuracy": 0.8491666666666666,
+      "critical_recall": 0.91,
+      "under_triaged": 18,
+      "critical_auc": 0.9881800000000001,
+      "train_n": 4800
+    }
+  ],
+  "verdict": {
+    "recall_gain_pct": 15.5,
+    "under_triaged_reduction": 31,
+    "auc_gain": 0.028,
+    "helps": true
+  }
+}
